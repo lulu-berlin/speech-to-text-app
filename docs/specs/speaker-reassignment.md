@@ -10,7 +10,7 @@ When diarization puts distinct speakers under one id, the user can fix it: **Rea
 lets the user select individual segments — inside a turn or across turns and speakers — and move
 them to an existing speaker or to a new one, the remedy that wrongly merged speakers lack today
 (merge exists for the opposite case). Improving the automatic detection itself is item
-[83](../../roadmap/83-diarization-accuracy.md).
+[83](diarization-accuracy.md).
 
 ## Evidence
 
@@ -18,7 +18,7 @@ them to an existing speaker or to a new one, the remedy that wrongly merged spea
   sometimes splits one speaker across ids. A split has the merge remedy; an unseparated pair has no
   split tool, and re-running reproduces the same clustering for the same input.
 - Improving the detection that produces these errors (the speaker count, the embedding windows,
-  the clustering) is item [83](../../roadmap/83-diarization-accuracy.md) since 2026-10-29; it was this item's
+  the clustering) is item [83](diarization-accuracy.md) since 2026-10-29; it was this item's
   second half until then.
 - Embeddings are CAM++ (`diarization/SpeakerModel.kt`); the fixed-speaker-count mode already exists
   per upload (`settings`/task options) and is the current manual workaround when the auto count is
@@ -34,7 +34,7 @@ them to an existing speaker or to a new one, the remedy that wrongly merged spea
    rename/merge, published as an SSE event, with a UI action beside Merge. *(Superseded
    2026-10-31: the turn-level split was replaced by reassigning segments, see the amendment below.)*
 2. The auto-count measurement that was step 2 here (a labelled local set, the threshold and gap
-   window, a sensitivity control) moved to item [83](../../roadmap/83-diarization-accuracy.md) on 2026-10-29.
+   window, a sensitivity control) moved to item [83](diarization-accuracy.md) on 2026-10-29.
 
 ## Decided (consultation, 2026-10-28)
 
@@ -120,7 +120,7 @@ merge bake-in stay.)*
   user ticked, and can never select one the user did not. This replaces the turn-index selection
   and its list binding (review round 2).
 - **Out of scope**: a speaker change inside one whisper segment — splitting a stored segment is item
-  [83](../../roadmap/83-diarization-accuracy.md)'s question.
+  [83](diarization-accuracy.md)'s question.
 
 ## Test list (approved; behaviors only)
 
@@ -230,7 +230,7 @@ all-segments refusal), the amendment's items replace them; the rest carry over.
   speaker), then the auto-count measurement on a local-only labelled set with only aggregate scores
   committed. Test list approved as written; status set to spec-approved.
 - 2026-10-30 (amendment, the user): the detection measurement moved to item
-  [83](../../roadmap/83-diarization-accuracy.md); this item is the split action only. Proposal step 2, test-list
+  [83](diarization-accuracy.md); this item is the split action only. Proposal step 2, test-list
   item 4 and the two measurement decisions left; the title, Goal and acceptance criteria were
   narrowed to match. Status stays spec-approved.
 - 2026-10-29: ADR 0046 gap closed with the user: the e2e line for the split action (split the last
