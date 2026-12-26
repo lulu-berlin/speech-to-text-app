@@ -318,7 +318,7 @@ jobs:
         with:
           save-cache: 'true'
       - name: Install the devenv CLI
-        run: nix profile install nixpkgs#devenv
+        run: nix profile install --inputs-from . nixpkgs#devenv
       # Roadmap item 82: linted without the devenv shell, as in `nix-devenv`.
       - name: actionlint the workflows
         run: nix run --inputs-from . nixpkgs#actionlint -- .github/workflows/*.yml
@@ -1206,7 +1206,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-toolchain
       - name: Install the devenv CLI
-        run: nix profile install nixpkgs#devenv
+        run: nix profile install --inputs-from . nixpkgs#devenv
       - name: Build the flake package and run the packaged desktop e2e against it
         timeout-minutes: 60
         run: >-
@@ -1252,7 +1252,7 @@ jobs:
           fi
       - uses: ./.github/actions/nix-toolchain
       - name: Install the devenv CLI
-        run: nix profile install nixpkgs#devenv
+        run: nix profile install --inputs-from . nixpkgs#devenv
       # Roadmap item 85: the bundle is one self-contained file (the launcher with its payload
       # appended), cached on its own under its derivation, so the key changes exactly when the
       # bundle would; a hit skips its ~5-minute build. The shared Nix store entry cannot carry it:
@@ -1316,11 +1316,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-toolchain
-      # The repository pins every tool in devenv.nix and flake.nix; the devenv CLI itself is the
-      # bootstrap (ADR 0010) and is not pinned there, so it comes from nixpkgs, the same way a
-      # developer's machine installs it.
+      # The devenv CLI is the bootstrap (ADR 0010), so devenv.nix cannot provide it. Every job that
+      # needs it installs it from the flake's nixpkgs pin: the rolling nixpkgs-unstable can hold a
+      # devenv that does not build (2026-12-25: libgit2 2.0.0 broke its Nix libraries).
       - name: Install the devenv CLI
-        run: nix profile install nixpkgs#devenv
+        run: nix profile install --inputs-from . nixpkgs#devenv
       # The workflows are linted with the actionlint the devenv pins (ADR 0010), so a YAML mistake or
       # a bad `${{ … }}` expression fails in CI instead of at the next push — the reason
       # `pkgs.actionlint` was added. actionlint 1.7.12 checks workflow files only, so the composite
