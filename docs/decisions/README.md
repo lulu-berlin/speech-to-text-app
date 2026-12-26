@@ -77,3 +77,4 @@ New ADRs are appended with the next free number. A superseded ADR gets `Status: 
 | 0069 | [The TUI reads its input through termina](0069-tui-input-through-termina.md) | accepted | 2026-11-16 |
 | 0070 | [The TUI reports its drawn frames to its pty tests](0070-tui-reports-its-frames-to-the-pty-tests.md) | accepted | 2026-11-18 |
 | 0071 | [Canon TDD's step 3 has two rounds: make it run, then make it right](0071-canon-tdd-make-it-run-then-make-it-right.md) | accepted, amends [0009](0009-approval-gated-canon-tdd-workflow.md) and AGENTS.md § Canon TDD step 3 | 2026-11-21 |
+| 0073 | [A CI job without a runner reddens the run and is re-run by itself](0073-ci-jobs-without-a-runner.md) | accepted | 2026-12-26 |
