@@ -1,0 +1,35 @@
+# GitHub is short of macOS runners: 14% of this repository's macOS jobs never got one between
+# 2026-11-19 and 2026-12-26. This workflow re-runs a CI run that lacked nothing but runners (ADR 0073).
+# GitHub starts a `workflow_run` workflow from the default branch, so it works only once it is on `main`,
+# and it never runs a pull request's code: it checks out the default branch.
+name: Re-run lost jobs
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+  pull-requests: read
+
+# The script stays with a run over its attempts; a second one for the same run waits for it.
+concurrency:
+  group: rerun-lost-jobs-${{ github.event.workflow_run.id }}
+
+jobs:
+  rerun:
+    name: Re-run jobs that got no runner
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - name: Re-run them when nothing else failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash .github/rerun-lost-jobs.sh "$RUN_ID"

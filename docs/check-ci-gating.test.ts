@@ -38,9 +38,18 @@ const EVENT_GATED: Record<string, true> = {
   'windows-ffmpeg-asset': true,
   'model-hosts': true,
 };
-// The three journeys: the longest jobs of a run, and since roadmap item 85 the only heavy jobs that
-// start with the change classification instead of waiting for their platform's checks.
+// The three journeys: the longest jobs of a run, which start with the change classification instead
+// of waiting for the platform checks (roadmap item 85).
 const JOURNEYS = ['e2e', 'macos-e2e', 'windows-e2e'];
+// The only two macOS jobs of a run (ADR 0073): macOS runners are scarce, so each does several jobs'
+// work, and neither waits for the checks of the other platforms.
+const MACOS = ['macos-dmg', 'macos-e2e'];
+
+// The checks every platform runs (roadmap item 97), as a composite action, and its commands.
+const PLATFORM_CHECKS = './.github/actions/platform-checks';
+const platformCheckCommands = commandsOf(
+  readFileSync(join(repoRoot, PLATFORM_CHECKS, 'action.yml'), 'utf8'),
+);
 
 // The `code` value the `changes` job reads, from the classifier the job pipes its diff into.
 function classify(paths: string[]): string {
@@ -343,12 +352,10 @@ test('the required check and the jobs it gates keep their names and conditions',
 
   // Roadmap item 97: the nine per-OS check jobs are one matrix job, so a platform job waits for
   // `check` (all its legs) instead of naming its platform's backend and frontend check ids. The
-  // journeys are the one exception (roadmap item 85), pinned in the next test.
-  for (const id of ['macos-backend-integration', 'macos-nix', 'macos-dmg', 'windows-desktop-zip']) {
-    const job = assertJobOf(jobs, id);
-    assert.ok(job.needs.includes('changes'), `${id} carries the change gate`);
-    assert.ok(job.needs.includes('check'), `${id} still waits for the platform checks`);
-  }
+  // journeys (roadmap item 85) and the macOS jobs (ADR 0073) are the exceptions, pinned below.
+  const zip = assertJobOf(jobs, 'windows-desktop-zip');
+  assert.ok(zip.needs.includes('changes'), 'windows-desktop-zip carries the change gate');
+  assert.ok(zip.needs.includes('check'), 'windows-desktop-zip still waits for the platform checks');
 
   // The weekly model-host probe stays outside the aggregator on its own cron.
   const modelHosts = assertJobOf(jobs, 'model-hosts');
@@ -363,15 +370,16 @@ test('the required check and the jobs it gates keep their names and conditions',
 });
 
 // Roadmap item 85: the journeys are the run's longest jobs, and waiting for their platform's checks
-// cost about three minutes of a ~21-minute run (the checks end at +2:50…+3:53). So only the three
-// journeys start with the change classification; every other heavy job keeps its platform's checks,
-// and the checks stay in the aggregator, so a red check still reddens `CI (all checks)` even when
-// the journeys passed.
-test('the three journeys start with the change classification, and the checks gate every other job', () => {
+// cost about three minutes of a ~21-minute run (the checks end at +2:50…+3:53). So the three
+// journeys start with the change classification, and so do the macOS jobs (ADR 0073); every other
+// heavy job keeps the platform checks, and the checks stay in the aggregator, so a red check still
+// reddens `CI (all checks)` even when the journeys passed.
+test('the journeys and the macOS jobs start with the change classification, and the checks gate every other job', () => {
   const jobs = parseJobs(readFileSync(workflowPath, 'utf8'));
   const ci = assertJobOf(jobs, 'ci');
+  const early = [...new Set([...JOURNEYS, ...MACOS])];
 
-  for (const id of JOURNEYS) {
+  for (const id of early) {
     assert.deepEqual(
       assertJobOf(jobs, id).needs,
       ['changes'],
@@ -380,10 +388,10 @@ test('the three journeys start with the change classification, and the checks ga
     assert.ok(ci.needs.includes(id), `${id} still reports through CI (all checks)`);
   }
 
-  // Every other heavy job waits for the one matrix job, which carries all three platforms' checks;
-  // the journeys' early start is the exception roadmap item 85 decided, not a rule that spreads.
+  // Every other heavy job waits for the one matrix job; the early starts are the exceptions roadmap
+  // item 85 and ADR 0073 decided, not a rule that spreads.
   for (const id of ci.needs) {
-    if (id === 'changes' || id === 'docs-check' || id === 'check' || JOURNEYS.includes(id)) {
+    if (id === 'changes' || id === 'docs-check' || id === 'check' || early.includes(id)) {
       continue;
     }
     assert.ok(
@@ -397,10 +405,9 @@ test('the three journeys start with the change classification, and the checks ga
   assert.ok(ci.needs.includes('check'), 'a failed check leg still fails CI (all checks)');
 });
 
-// Roadmap item 97: nine per-OS check jobs become one matrix job. The three platform legs and the
-// three checks each stay; only the written-once shape and the display names change, so branch
-// protection's required `CI (all checks)` needs `check`, and the docs tests follow the new names.
-test('the platform checks are one matrix job on all three platforms', () => {
+// Roadmap item 97: nine per-OS check jobs become one matrix job, their steps written once. ADR 0073
+// moves the macOS leg into `macos-dmg`, so the steps are a composite action both jobs use.
+test('the platform checks are written once and run on all three platforms', () => {
   const jobs = parseJobs(readFileSync(workflowPath, 'utf8'));
   const check = assertJobOf(jobs, 'check');
   assert.equal(check.name, 'check (${{ matrix.os }})', 'the matrix leg names its platform');
@@ -408,10 +415,16 @@ test('the platform checks are one matrix job on all three platforms', () => {
   assert.equal(check.if, "needs.changes.outputs.code == 'true'", 'a docs-only PR skips them');
   const raw = check.raw.join('\n');
   assert.match(raw, /^\s*strategy:$/m, 'the job is a matrix');
-  assert.match(raw, /os: \[ubuntu-24\.04, macos-15, windows-2025\]/, 'all three platforms run');
+  assert.match(raw, /os: \[ubuntu-24\.04, windows-2025\]/, 'Linux and Windows run');
   assert.match(raw, /runs-on: \$\{\{ matrix\.os \}\}/, 'each leg picks its runner');
+  for (const job of [check, assertJobOf(jobs, 'macos-dmg')]) {
+    assert.ok(
+      stepsOf(job).some((step) => commandsOf(step).includes(`uses: ${PLATFORM_CHECKS}`)),
+      `${job.id} runs the platform checks`,
+    );
+  }
 
-  const commands = stepsOf(check).map(commandsOf).join('\n');
+  const commands = platformCheckCommands;
   for (const command of [
     'gradlew.bat checkVersions',
     './gradlew checkVersions',
@@ -423,7 +436,7 @@ test('the platform checks are one matrix job on all three platforms', () => {
     'cargo clippy',
     'cargo test',
   ]) {
-    assert.ok(commands.includes(command), `the matrix job runs ${command}`);
+    assert.ok(commands.includes(command), `the platform checks run ${command}`);
   }
 
   // The nine per-OS job ids are gone; the aggregator and every other job name the matrix job.
@@ -456,48 +469,58 @@ test('the Windows journey gates merges like every other journey', () => {
   );
 });
 
-// GitHub's `contains(needs.*.result, 'x')` terms of the aggregator's failure step, evaluated against
-// a set of job results.
-function aggregatorFails(condition: string, results: string[]): boolean {
-  const terms = [
-    ...condition.matchAll(/contains\(\s*needs\.\*\.result\s*,\s*'([a-z]+)'\s*\)/g),
-  ].map((match) => match[1] ?? '');
-  assert.ok(
-    terms.length > 0,
-    `the aggregator's condition is contains(needs.*.result, …) terms: ${condition}`,
-  );
-  return terms.some((term) => results.includes(term));
-}
-
-test('a skipped job does not make CI (all checks) red, and a failing job still does', () => {
+// What it makes of the results is .github/check-job-results.sh's, in docs/check-lost-jobs.test.ts.
+test('CI (all checks) always runs, and no condition can skip its verdict', () => {
   const ci = assertJobOf(parseJobs(readFileSync(workflowPath, 'utf8')), 'ci');
   assert.equal(ci.if, 'always()', 'the aggregator is scheduled even when every heavy job skipped');
+  assert.doesNotMatch(ci.raw.join('\n'), /^ {8}if: /m, 'its steps are unconditional');
+});
 
-  const stepConditions = [...ci.raw.join('\n').matchAll(/^ {8}if: (.+)$/gm)].map((match) =>
-    (match[1] ?? '').trim(),
+test('a run takes two macOS runners', () => {
+  const jobs = parseJobs(readFileSync(workflowPath, 'utf8'));
+  const macos = [...jobs.values()].filter(
+    (job) =>
+      EVENT_GATED[job.id] !== true && /runs-on: .*macos|os: \[.*macos/.test(job.raw.join('\n')),
   );
-  assert.equal(
-    stepConditions.length,
-    1,
-    'the aggregator has one conditional step: the failure report',
-  );
-  const [failureCondition = ''] = stepConditions;
+  assert.deepEqual(macos.map((job) => job.id).sort(), MACOS);
+});
 
-  assert.equal(
-    aggregatorFails(failureCondition, ['success', 'skipped', 'skipped', 'success']),
-    false,
-    'skips and successes keep it green',
-  );
-  assert.equal(
-    aggregatorFails(failureCondition, ['success', 'failure', 'skipped']),
-    true,
-    'one failure reddens it',
-  );
-  assert.equal(
-    aggregatorFails(failureCondition, ['cancelled', 'skipped']),
-    true,
-    'a cancelled job reddens it',
-  );
+// The work of five former macOS jobs. Each part reports even when an earlier one failed, as when it
+// was a job of its own: a condition without a status function would skip it.
+test('no part of a macOS job is hidden by the failure of another', () => {
+  const jobs = parseJobs(readFileSync(workflowPath, 'utf8'));
+  const stepWith = (id: string, command: string): string => {
+    const step = stepsOf(assertJobOf(jobs, id)).find((text) => commandsOf(text).includes(command));
+    assert.ok(step, `${id} runs ${command}`);
+    return step;
+  };
+  for (const [id, command] of [
+    ['macos-dmg', `uses: ${PLATFORM_CHECKS}`],
+    ['macos-dmg', './gradlew integrationTest'],
+    ['macos-e2e', './gradlew tuiJourney'],
+    ['macos-e2e', 'uses: ./.github/actions/nix-toolchain'],
+    ['macos-e2e', 'nix profile install'],
+  ] as const) {
+    assert.match(
+      stepWith(id, command),
+      /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m,
+      `${id}: ${command}`,
+    );
+  }
+  // These need the devenv CLI or Nix itself, and nothing else.
+  for (const command of [
+    'nixpkgs#actionlint --',
+    'run: devenv test',
+    'test "$shell" = "$shipped/bin/ffmpeg"',
+    'nix flake check',
+    'nix build --print-build-logs',
+  ]) {
+    assert.match(
+      stepWith('macos-e2e', command),
+      /^ {8}if: \$\{\{ !cancelled\(\) && steps\.devenv\.outcome == 'success' \}\}$/m,
+      `macos-e2e: ${command}`,
+    );
+  }
 });
 
 // Roadmap item 85 (discovered): with `cache-read-only: false` on every branch, each pull request
@@ -547,14 +570,16 @@ test('the bundle cache is saved on main only; pull requests restore it', () => {
 // over the per-OS jobs and over the matrix job that replaces them.
 test('every job that runs the backend build also runs checkVersions', () => {
   const jobs = parseJobs(readFileSync(workflowPath, 'utf8'));
-  const builds = [...jobs.values()].filter((job) =>
-    stepsOf(job).some((step) => /\bgradlew(?:\.bat)?\s+-p backend check\b/.test(commandsOf(step))),
-  );
-  assert.ok(builds.length > 0, 'a job runs the backend build');
-  for (const job of builds) {
-    assert.ok(
-      stepsOf(job).some((step) => /\bgradlew(?:\.bat)?\s+checkVersions\b/.test(commandsOf(step))),
-      `${job.id} runs the backend build, so it runs checkVersions too`,
+  const carriers = [
+    ...[...jobs.values()].map((job) => [job.id, stepsOf(job).map(commandsOf).join('\n')] as const),
+    ['platform-checks', platformCheckCommands] as const,
+  ].filter(([, commands]) => /\bgradlew(?:\.bat)?\s+-p backend check\b/.test(commands));
+  assert.ok(carriers.length > 0, 'something runs the backend build');
+  for (const [id, commands] of carriers) {
+    assert.match(
+      commands,
+      /\bgradlew(?:\.bat)?\s+checkVersions\b/,
+      `${id} runs the backend build, so it runs checkVersions too`,
     );
   }
 });
