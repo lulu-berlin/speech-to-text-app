@@ -1,0 +1,64 @@
+# The checks every platform runs (roadmap item 97), written once: the backend gate (with
+# checkVersions), the frontend gate and the client gate. The `check` matrix runs them on Linux and
+# Windows, and `macos-dmg` on macOS (ADR 0073). The caller sets up the toolchains (JVM, Node, Rust)
+# first.
+#
+# The Gradle wrapper runs in cmd on Windows, where the POSIX launcher would change the shell the check
+# runs under; the other commands run in the platform's default shell, which a composite action must
+# name: pwsh on Windows, bash elsewhere.
+name: Platform checks
+description: Run the backend, frontend and client checks
+
+runs:
+  using: composite
+  steps:
+    # The root build's version-pin gate, on every platform (the CI spec's sentence).
+    - name: gradle checkVersions
+      if: runner.os != 'Windows'
+      shell: bash
+      run: ./gradlew checkVersions
+    - name: gradlew.bat checkVersions
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: gradlew.bat checkVersions
+    # The root wrapper pins Gradle 9.8.0; -p backend runs the standalone backend build,
+    # the same build the devenv's `cd backend && gradle check` runs.
+    - name: gradle check
+      if: runner.os != 'Windows'
+      shell: bash
+      run: ./gradlew -p backend check
+    - name: gradlew.bat -p backend check
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: gradlew.bat -p backend check
+    - name: pnpm install
+      working-directory: frontend
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: pnpm install --frozen-lockfile
+    - name: pnpm test
+      working-directory: frontend
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: pnpm test
+    - name: pnpm build
+      working-directory: frontend
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: pnpm build
+    # The Rust client workspace (roadmap item 66: the client library, the tray, the `stt-app` CLI).
+    # The TUI's transcript playback links ALSA on Linux (roadmap item 67); macOS and Windows take
+    # their own output APIs and need no package.
+    - name: ALSA development files
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
+    - name: cargo fmt --check
+      working-directory: client
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: cargo fmt --check
+    - name: cargo clippy
+      working-directory: client
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: cargo clippy --locked --all-targets -- -D warnings
+    - name: cargo test
+      working-directory: client
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: cargo test --locked

@@ -74,18 +74,17 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash .github/decide-code-change.sh >> "$GITHUB_OUTPUT"
 
-  # Roadmap item 97: the per-OS check jobs, written once. One matrix leg per platform runs the
-  # backend gate (with checkVersions), the frontend gate and the client gate. The display name is
-  # `check (<runner>)`, so the nine old job names are gone; `CI (all checks)` needs `check`, and
-  # every platform job waits for it. The Windows leg keeps cmd for the Gradle wrapper, where the
-  # POSIX launcher would change the shell the check ran under.
+  # Roadmap item 97: the per-OS check jobs, written once (.github/actions/platform-checks). The
+  # display name is `check (<runner>)`; `CI (all checks)` needs `check`, and every Linux and Windows
+  # platform job waits for it. macOS runs the same checks in `macos-dmg` (ADR 0073), so a macOS runner
+  # that never comes holds up no other platform.
   check:
     name: check (${{ matrix.os }})
     strategy:
-      # One platform's red must not cancel the other two: the aggregator reports every leg.
+      # One platform's red must not cancel the other: the aggregator reports every leg.
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     needs: [changes]
     if: needs.changes.outputs.code == 'true'
@@ -95,53 +94,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/jvm-toolchain
-      # Roadmap item 97: the root build's version-pin gate, on every platform (the CI spec's
-      # sentence); the Windows leg runs the same task through gradlew.bat.
-      - name: gradle checkVersions
-        if: runner.os != 'Windows'
-        run: ./gradlew checkVersions
-      - name: gradlew.bat checkVersions
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: gradlew.bat checkVersions
-      # The root wrapper pins Gradle 9.8.0; -p backend runs the standalone backend build,
-      # the same build the devenv's `cd backend && gradle check` runs.
-      - name: gradle check
-        if: runner.os != 'Windows'
-        run: ./gradlew -p backend check
-      - name: gradlew.bat -p backend check
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: gradlew.bat -p backend check
       - uses: ./.github/actions/node-toolchain
         with:
           cache-dependency-path: frontend/pnpm-lock.yaml
-      - name: pnpm install
-        working-directory: frontend
-        run: pnpm install --frozen-lockfile
-      - name: pnpm test
-        working-directory: frontend
-        run: pnpm test
-      - name: pnpm build
-        working-directory: frontend
-        run: pnpm build
-      # The Rust client workspace (roadmap item 66: the client library, the tray, the `stt-app` CLI)
-      # on the pinned Rust from versions.json.
       - uses: ./.github/actions/rust-toolchain
-      # The TUI's transcript playback links ALSA on Linux (roadmap item 67); macOS and Windows take
-      # their own output APIs and need no package.
-      - name: ALSA development files
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
-      - name: cargo fmt --check
-        working-directory: client
-        run: cargo fmt --check
-      - name: cargo clippy
-        working-directory: client
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: cargo test
-        working-directory: client
-        run: cargo test --locked
+      - uses: ./.github/actions/platform-checks
 
   docs-check:
     name: Linux (documentation checks)
@@ -253,29 +210,16 @@ jobs:
   # macOS (roadmap item 48): Apple Silicon only — Apple and nixpkgs dropped Intel Macs. These jobs
   # run on every push to main, every pull request that touches code, workflow dispatch and the
   # nightly schedule; the `changes` gate skips them on a documentation-only pull request (item 80).
-  # The Gradle tree is the human path (./gradlew); the Nix job is the flake/devenv verification.
-  macos-backend-integration:
-    name: macOS (gradle integrationTest)
-    needs: [changes, check]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/jvm-toolchain
-        with:
-          downloads-cache: 'true'
-      - name: gradle integrationTest
-        run: ./gradlew integrationTest
-
+  # macOS runners are scarce (ADR 0073), so there are two jobs, each with the work of several: this one
+  # runs the journeys (the human path, ./gradlew) and then the flake/devenv verification, `macos-dmg`
+  # the rest. Both start with the change classification, and every part reports even when an earlier
+  # one failed.
   macos-e2e:
-    name: macOS (e2e)
-    # Roadmap item 85: starts with the change classification, like the other two journeys; the
-    # check matrix still gates every other macOS job and still fails `CI (all checks)`.
+    name: macOS (e2e, Nix build + devenv)
     needs: [changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/jvm-toolchain
@@ -304,30 +248,28 @@ jobs:
           }
       # Roadmap item 67: the TUI's journey against the real service, as on Linux.
       - name: gradle tuiJourney
+        if: ${{ !cancelled() }}
         run: ./gradlew tuiJourney
-
-  macos-nix:
-    name: macOS (Nix build + devenv)
-    needs: [changes, check]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-15
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
       - uses: ./.github/actions/nix-toolchain
+        if: ${{ !cancelled() }}
         with:
           save-cache: 'true'
       - name: Install the devenv CLI
+        id: devenv
+        if: ${{ !cancelled() }}
         run: nix profile install --inputs-from . nixpkgs#devenv
       # Roadmap item 82: linted without the devenv shell, as in `nix-devenv`.
       - name: actionlint the workflows
+        if: ${{ !cancelled() && steps.devenv.outcome == 'success' }}
         run: nix run --inputs-from . nixpkgs#actionlint -- .github/workflows/*.yml
       - name: devenv test
+        if: ${{ !cancelled() && steps.devenv.outcome == 'success' }}
         run: devenv test
       # Roadmap item 69 (test-list item 3): the shell's ffmpeg is the flake's ffmpeg, and that is
       # not the source build — with no pin the source is what both resolve to, so this fails until
       # nix/desktop-artifacts.nix records the darwin asset.
       - name: The shell's ffmpeg is the pinned artifact
+        if: ${{ !cancelled() && steps.devenv.outcome == 'success' }}
         run: |
           set -euo pipefail
           shipped=$(nix eval --impure --raw --expr "let f = builtins.getFlake (toString ./.); pkgs = f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}; in (import ./nix/ffmpeg.nix {inherit pkgs;}).ffmpeg.outPath")
@@ -336,19 +278,23 @@ jobs:
           test "$shell" = "$shipped/bin/ffmpeg"
           test "$shipped" != "$source"
       - name: nix flake check
+        if: ${{ !cancelled() && steps.devenv.outcome == 'success' }}
         run: nix flake check --print-build-logs
       - name: nix build
+        if: ${{ !cancelled() && steps.devenv.outcome == 'success' }}
         run: nix build --print-build-logs
 
   # macOS desktop artifact (roadmap item 48): electron-builder builds the unsigned Apple Silicon
   # DMG from the staged darwin JRE, backend, UI and tools, and item 50's four packaged specs run
-  # against the app installed from that DMG. No Docker/Xvfb: macOS runs the window itself.
+  # against the app installed from that DMG. No Docker/Xvfb: macOS runs the window itself. The
+  # platform checks and the backend's integration tests follow in the same job (ADR 0073). The DMG
+  # comes first because its steps build on each other: the first failure skips the rest of them.
   macos-dmg:
-    name: macOS (DMG + packaged e2e)
-    needs: [changes, check]
+    name: macOS (checks, integrationTest, DMG + packaged e2e)
+    needs: [changes]
     if: needs.changes.outputs.code == 'true'
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/jvm-toolchain
@@ -359,6 +305,8 @@ jobs:
           cache-dependency-path: |
             desktop/pnpm-lock.yaml
             e2e/pnpm-lock.yaml
+            frontend/pnpm-lock.yaml
+      - uses: ./.github/actions/rust-toolchain
       # Roadmap item 97: the staging block the three packaged jobs shared, written once.
       - uses: ./.github/actions/desktop-stage
         with:
@@ -449,6 +397,11 @@ jobs:
         uses: ./.github/actions/upload-test-results
         with:
           name: desktop-test-results-macos-dmg
+      - uses: ./.github/actions/platform-checks
+        if: ${{ !cancelled() }}
+      - name: gradle integrationTest
+        if: ${{ !cancelled() }}
+        run: ./gradlew integrationTest
 
   # Manual tool (roadmap items 48 and 90): the pinned darwin prebuild's binaries load
   # libggml-metal/libggml-blas dylibs the tarball does not ship, so whisper-cli cannot start on
@@ -1397,9 +1350,9 @@ jobs:
       - name: Check the model download hosts
         run: node desktop/check-model-hosts.ts
 
-  # The one required check for branch protection: it waits for every other job and fails when any of
-  # them did. A *skipped* job does not fail it, so a conditional job cannot break the gate, and
-  # renaming a job cannot silently un-gate merges. `changes` is in `needs` so the decision itself is
+  # The one required check for branch protection: it waits for every other job and is green only when
+  # all of them succeeded (.github/check-job-results.sh, ADR 0073), so a job that never got a runner
+  # reddens it. `changes` is in `needs` so the decision itself is
   # reported; a documentation-only pull request reaches this job with every heavy job skipped and
   # still goes green (roadmap item 80). `model-hosts` is the one deliberate exception (its own
   # comment says why); a job absent from this list cannot gate merges. Every other job's name starts
@@ -1407,16 +1360,14 @@ jobs:
   # protection requires it by this exact name, so it keeps it.
   ci:
     name: CI (all checks)
-    needs: [changes, check, docs-check, backend-integration, e2e, desktop-e2e, desktop-nix-e2e, desktop-bundle-e2e, nix-devenv, nix-flake-check, nix-build, macos-backend-integration, macos-e2e, macos-nix, macos-dmg, windows-e2e, windows-desktop-zip]
+    needs: [changes, check, docs-check, backend-integration, e2e, desktop-e2e, desktop-nix-e2e, desktop-bundle-e2e, nix-devenv, nix-flake-check, nix-build, macos-e2e, macos-dmg, windows-e2e, windows-desktop-zip]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Report the job results
-        run: |
-          echo "job results: ${{ join(needs.*.result, ' ') }}"
+      - uses: actions/checkout@v7
       - name: Every job succeeded
-        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: |
-          echo "at least one job failed or was cancelled" >&2
-          exit 1
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: bash .github/check-job-results.sh
