@@ -11,6 +11,8 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
@@ -197,6 +199,48 @@ fun sha256(file: File): String {
     return md.digest().joinToString("") { "%02x".format(it) }
 }
 
+// Fetches url into file once. An answer that asking again cannot change (a 4xx other than a
+// timeout or a rate limit) is a GradleException; a missing asset is a FileNotFoundException;
+// everything else that goes wrong on the way is an IOException.
+fun fetch(
+    url: String,
+    file: File,
+) {
+    val connection = URI(url).toURL().openConnection() as HttpURLConnection
+    connection.connectTimeout = 30_000
+    connection.readTimeout = 60_000
+    val status = connection.responseCode
+    if (status in 400..499 && status !in listOf(404, 408, 410, 429)) {
+        throw GradleException("Download of $url was refused: HTTP $status")
+    }
+    connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+    val expectedBytes = connection.contentLengthLong
+    if (expectedBytes >= 0 && file.length() != expectedBytes) {
+        throw IOException("Download of $url was cut off after ${file.length()} of $expectedBytes bytes")
+    }
+}
+
+// fetch, tried again when the failure can pass by itself: a dropped or stalled connection, a
+// rate limit or a server error (one 503 for a fixture failed a whole CI job, run 52012025105).
+fun fetchWithRetries(
+    url: String,
+    file: File,
+) {
+    val attempts = 5
+    for (attempt in 1..attempts) {
+        try {
+            return fetch(url, file)
+        } catch (e: FileNotFoundException) {
+            throw e
+        } catch (e: IOException) {
+            if (attempt == attempts) throw e
+            val seconds = 1L shl attempt
+            logger.warn("Download attempt $attempt of $attempts failed ($e); trying again in $seconds s")
+            TimeUnit.SECONDS.sleep(seconds)
+        }
+    }
+}
+
 // Ensures target holds the bytes versions.json pins for url. A cached file is checked
 // on every run (about 0.5 s of hashing for all tools and models): if it matches it is
 // used without any network access (item 33: a second run downloads nothing), if not
@@ -217,7 +261,7 @@ fun downloadVerified(
     val tmp = File.createTempFile("stt-download", ".part", target.parentFile)
     try {
         try {
-            URI(url).toURL().openStream().use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
+            fetchWithRetries(url, tmp)
         } catch (e: FileNotFoundException) {
             // HttpURLConnection reports 404/410 this way: the pinned asset was removed upstream.
             throw GradleException(
