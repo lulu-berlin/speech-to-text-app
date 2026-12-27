@@ -171,8 +171,15 @@ fn with_rtl_words_each_rtl_word_keeps_its_letters_in_typed_order() {
     // kitty's default mode turns each right-to-left word's letters itself and keeps the words left
     // to right; with STT_TUI_RTL_WORDS set (any value but `0`) the TUI orders the words and aligns
     // the rows, and writes each RTL word's letters in typed order for kitty to turn. The transcript:
-    // an Arabic speaker name, an Arabic comma after a word, and a Hebrew word with niqqud.
-    let seeded = turns_of(["WHO: مرحبا، بكم", WITH_NUMBER, "Thanks שָׁלוֹם."], "أحمد");
+    // an Arabic speaker name, an Arabic comma after a word, and a Hebrew word, with niqqud on Unix -
+    // Windows's ConPTY advances a column for a combining mark, shifting the rest of the row, so
+    // there the word is plain (`docs/known-issues.md`, Tests).
+    let latin = if cfg!(windows) {
+        "Thanks שלום."
+    } else {
+        "Thanks שָׁלוֹם."
+    };
+    let seeded = turns_of(["WHO: مرحبا، بكم", WITH_NUMBER, latin], "أحمد");
     let OpenTranscript {
         service: _service,
         mut tui,
@@ -187,8 +194,7 @@ fn with_rtl_words_each_rtl_word_keeps_its_letters_in_typed_order() {
     // The Arabic turn (RTL): from the right edge `في`, `عام`, `2024`, `بدأنا` - so left to right
     // `بدأنا 2024 عام في`, each word in typed order.
     let with_number = "بدأنا 2024 عام في";
-    // The Latin turn: its Hebrew word, marks and all, in typed order.
-    let latin = "Thanks שָׁלוֹם.";
+    // The Latin turn's Hebrew word, marks and all, is in typed order: the row reads as it was typed.
     let screen = tui.wait_for(WAIT, |text| {
         text.contains(mixed) && text.contains(with_number) && text.contains(latin)
     });

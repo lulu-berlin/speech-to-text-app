@@ -19,11 +19,12 @@ const WAIT: Duration = Duration::from_secs(20);
 const EARLIER: &str = "1\n00:00:00,000 --> 00:00:02,100\nThe user's own transcript.\n";
 
 /// One way a download fails: the service's answer - `None` drops the connection before any - and
-/// how its notice is told apart from the one before.
+/// the words only its notice has. A bare `500` would not do: every notice names the URL, whose port
+/// can contain it.
 struct Failure {
     status: &'static str,
     body: Option<&'static str>,
-    told: fn(&str) -> bool,
+    notice: &'static str,
 }
 
 #[test]
@@ -43,20 +44,25 @@ fn a_failed_download_leaves_the_file_at_its_path_as_it_was() {
         Failure {
             status: "404 Not Found",
             body: Some(ERROR),
-            told: |text| text.contains("404"),
+            notice: "404 Not Found",
         },
         Failure {
             status: "500 Internal Server Error",
             body: Some(ERROR),
-            told: |text| text.contains("500"),
+            notice: "500 Internal Server Error",
         },
         Failure {
             status: "",
             body: None,
-            told: |text| !text.contains("500"),
+            notice: "error sending request",
         },
     ];
-    for Failure { status, body, told } in failures {
+    for Failure {
+        status,
+        body,
+        notice,
+    } in failures
+    {
         tui.press(b"d");
         tui.wait_for(WAIT, |text| {
             text.contains("Download") && text.contains("txt")
@@ -76,7 +82,9 @@ fn a_failed_download_leaves_the_file_at_its_path_as_it_was() {
             Some(body) => fetch.answer(status, body),
             None => drop(fetch),
         }
-        let screen = tui.wait_for(WAIT, |text| text.contains("download failed") && told(text));
+        let screen = tui.wait_for(WAIT, |text| {
+            text.contains("download failed") && text.contains(notice)
+        });
         assert_eq!(
             fs::read_to_string(&target).unwrap(),
             EARLIER,
