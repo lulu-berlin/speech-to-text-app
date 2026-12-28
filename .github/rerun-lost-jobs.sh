@@ -5,22 +5,23 @@
 #
 # Such a job ends `cancelled` after about 15 minutes, with no step run and the annotation below. A run
 # with any other problem is left alone: a real failure, or a job someone cancelled, is never retried.
-# The script stays with the run until it is settled, because a re-run started with a workflow's token
-# may not trigger the workflow again.
+# The script judges one attempt. The end of the attempt it starts triggers the workflow again.
 set -euo pipefail
 # A failed request inside $(…) ends the script too: read as an empty answer, it would look like a run
 # without problems.
 shopt -s inherit_errexit
 
 run_id=$1
-max_attempts=5
+# About nine hours when no attempt gets a runner; the next nightly run starts over.
+max_attempts=10
 # The shortage lasts longer than one queue timeout: wait 10 minutes after the first attempt, then 20…
 wait_seconds=${WAIT_SECONDS:-600}
-poll_seconds=${POLL_SECONDS:-60}
+max_wait_seconds=3600
+retry_seconds=${RETRY_SECONDS:-60}
 not_acquired='The job was not acquired by Runner of type hosted'
 
-# The script runs for hours, so one failed request must not end it. `gh` prints the body of an error
-# too, so only a successful answer is passed on.
+# One failed request must not end the wait. `gh` prints the body of an error too, so only a successful
+# answer is passed on.
 api() {
   local try answer
   for try in 1 2 3 4 5; do
@@ -29,7 +30,7 @@ api() {
       return
     fi
     echo "request $try for $1 failed" >&2
-    sleep "$poll_seconds"
+    sleep "$retry_seconds"
   done
   return 1
 }
@@ -59,59 +60,39 @@ unfinished_jobs() {
   done <<<"$rows"
 }
 
-# Why this run must not be re-run now, if so. CI runs of one ref share a concurrency group, so
-# re-running an outdated run would cancel the newer one.
-outdated() {
-  local newest number
-  newest=$(api "actions/workflows/$(field .workflow_id)/runs?per_page=1&branch=$(field '.head_branch | @uri')" |
-    jq -r '.workflow_runs[0].id')
-  if [ "$newest" != "$run_id" ]; then
-    echo "a newer run of its branch exists ($newest)"
-    return
-  fi
-  number=$(field 'if .event == "pull_request" then .pull_requests[0].number // empty else empty end')
-  if [ -n "$number" ] && [ "$(api "pulls/$number" | jq -r .state)" != open ]; then
-    echo "pull request $number is closed"
-  fi
-}
+read_run
+attempt=$(field .run_attempt)
+if [ "$(field .status)" != completed ] || [ "$(field .conclusion)" = success ]; then
+  echo "attempt $attempt is $(field '.conclusion // .status'): nothing to re-run"
+  exit 0
+fi
 
-while true; do
-  read_run
-  while [ "$(field .status)" != completed ]; do
-    sleep "$poll_seconds"
-    read_run
-  done
-  attempt=$(field .run_attempt)
-  if [ "$(field .conclusion)" = success ]; then
-    echo "attempt $attempt is green"
-    exit 0
-  fi
+jobs=$(unfinished_jobs)
+printf 'attempt %s:\n%s\n' "$attempt" "$jobs"
+if grep -q '^real ' <<<"$jobs" || ! grep -q '^lost ' <<<"$jobs"; then
+  echo 'not re-running: missing runners are not its only problem'
+  exit 0
+fi
+if [ "$attempt" -ge "$max_attempts" ]; then
+  echo "::warning::still no runner after $attempt attempts; re-run the failed jobs by hand later"
+  exit 0
+fi
 
-  jobs=$(unfinished_jobs)
-  printf 'attempt %s:\n%s\n' "$attempt" "$jobs"
-  if grep -q '^real ' <<<"$jobs" || ! grep -q '^lost ' <<<"$jobs"; then
-    echo 'not re-running: missing runners are not its only problem'
-    exit 0
-  fi
-  if [ "$attempt" -ge "$max_attempts" ]; then
-    echo "::warning::still no runner after $attempt attempts; re-run the failed jobs by hand later"
-    exit 0
-  fi
+seconds=$((attempt * wait_seconds))
+if [ "$seconds" -gt "$max_wait_seconds" ]; then seconds=$max_wait_seconds; fi
+echo "it only lacked runners; waiting $seconds s"
+sleep "$seconds"
 
-  echo "it only lacked runners; waiting $((attempt * wait_seconds)) s"
-  sleep "$((attempt * wait_seconds))"
-  read_run
-  # Someone re-ran it meanwhile: judge that attempt instead.
-  if [ "$(field .run_attempt)" != "$attempt" ]; then continue; fi
-  reason=$(outdated)
-  if [ -n "$reason" ]; then
-    echo "not re-running: $reason"
-    exit 0
-  fi
-  gh run rerun "$run_id" --failed
-  # The API may answer with the old attempt for a moment.
-  while [ "$(field .run_attempt)" = "$attempt" ]; do
-    sleep "$poll_seconds"
-    read_run
-  done
-done
+read_run
+if [ "$(field .run_attempt)" != "$attempt" ] || [ "$(field .status)" != completed ]; then
+  echo 'not re-running: someone started the next attempt'
+  exit 0
+fi
+# CI runs of one ref share a concurrency group, so re-running an outdated run would cancel the newer one.
+newest=$(api "actions/workflows/$(field .workflow_id)/runs?per_page=1&branch=$(field '.head_branch | @uri')" |
+  jq -r '.workflow_runs[0].id')
+if [ "$newest" != "$run_id" ]; then
+  echo "not re-running: a newer run of its branch exists ($newest)"
+  exit 0
+fi
+gh run rerun "$run_id" --failed

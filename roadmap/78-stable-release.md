@@ -113,7 +113,9 @@ the e2e ffmpeg WAV-muxer issue (recorded on branch 52). Both must be closed befo
      from `CHANGELOG.md` and the supported-platform matrix; the user reviews and publishes, and
      uploads the MSIX to the Store separately;
    - a tag whose version does not equal `v` + `VERSION`, or whose version has no changelog section,
-     fails the workflow.
+     fails the workflow;
+   - a tag whose commit has no CI run in which every macOS job succeeded fails the workflow, because
+     pull requests may merge without one ([ADR 0073](../docs/decisions/0073-ci-jobs-without-a-runner.md)).
 5. **Distribution and signing** (decided 2026-10-23, supersedes item 50's "unsigned v1" —
    [ADR 0060](../docs/decisions/0060-windows-store-and-unsigned-macos.md)): on Windows the
    recommended artifact is an **MSIX published through the Microsoft Store** (Microsoft signs it on
@@ -157,6 +159,8 @@ the e2e ffmpeg WAV-muxer issue (recorded on branch 52). Both must be closed befo
       a packaged app reports the same version it was built with
 - [ ] (release) The release workflow refuses a tag whose name is not `v` + `VERSION`, and one whose
       version has no `CHANGELOG.md` section, naming the mismatch
+- [ ] (release) The release workflow refuses a tag whose commit has no CI run in which every macOS job
+      succeeded, naming the missing or failed jobs; a job that got no runner counts as missing
 - [ ] (release) A release build names every artifact with its version and uploads a `sha256` for each
 - [ ] (release) The macOS DMG is unsigned, and the README and the release notes carry the exact
       first-launch bypass steps; a docs check fails when they are missing
@@ -217,6 +221,9 @@ the e2e ffmpeg WAV-muxer issue (recorded on branch 52). Both must be closed befo
 - 2026-10-31 (the user): roadmap item 87 — writes wait for the connection, a message for a failed
   write in the app's words, and "Reset name" disabled when there is nothing to reset — is added as a
   1.0 gate and to this item's dependencies.
+
+- 2026-12-28 (the user): a release needs a green macOS run of its own commit, because pull requests may
+  now merge without one when GitHub has no Mac (ADR 0073's amendment). One release scenario added.
 
 - [ ] (moved from item 66, 2026-11-02) A launch of a different version replaces the running unit - the
       old service and tray are stopped and the new ones started - and a loaded frontend page reloads
