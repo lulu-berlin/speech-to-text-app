@@ -1351,9 +1351,10 @@ jobs:
         run: node desktop/check-model-hosts.ts
 
   # The one required check for branch protection: it waits for every other job and is green only when
-  # all of them succeeded (.github/check-job-results.sh, ADR 0073), so a job that never got a runner
-  # reddens it. `changes` is in `needs` so the decision itself is
-  # reported; a documentation-only pull request reaches this job with every heavy job skipped and
+  # all of them succeeded (.github/check-job-results.sh, ADR 0073). A macOS job that never got a runner
+  # does not redden a pull request, which then warns that it is not tested on macOS; it does redden
+  # `main`. The script knows a macOS job by its id, `macos-…`. `changes` is in `needs` so the decision
+  # itself is reported; a documentation-only pull request reaches this job with every heavy job skipped and
   # still goes green (roadmap item 80). `model-hosts` is the one deliberate exception (its own
   # comment says why); a job absent from this list cannot gate merges. Every other job's name starts
   # with the platform it targets (Linux, macOS, Windows); this one covers all of them, and branch
@@ -1368,6 +1369,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Every job succeeded
         env:
+          EVENT: ${{ github.event_name }}
           CODE: ${{ needs.changes.outputs.code }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
         run: bash .github/check-job-results.sh
