@@ -221,6 +221,7 @@ graph TD
   51 --> 80
   82[82 CI diagnosability ✓]:::done
   112[112 upload part limit ✓]:::done
+  114[114 GetMac feasibility]
   classDef done fill:#d4edda,stroke:#2e7d32
 ```
 
@@ -339,3 +340,4 @@ graph TD
 | [110 — In app mode, a service restart leaves a page that names the way back in](110-app-mode-after-service-restart.md) | draft | 66, 87 |
 | [111 — Rebrand to `protocolulu`, rename the screens to Recordings and Transcripts, and audit the copy](111-rebrand-and-terminology.md) | draft | 66, 88, 89 |
 | [112 — Uploads over 50 MiB answer 500: the multipart part limit is not the app's cap](../docs/specs/upload-part-limit.md) | done | — |
+| [114 — GetMac feasibility: can the macOS CI jobs run on GetMac's Macs?](114-getmac-feasibility.md) | spec-approved | — |
