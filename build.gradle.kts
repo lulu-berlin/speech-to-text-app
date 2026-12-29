@@ -719,6 +719,18 @@ tasks.register<Exec>("e2e") {
     }
 }
 
+// Whisper runs ten times slower on some of GitHub's Windows machines (docs/known-issues.md): this shows
+// whether its threads are the reason (e2e/lib/whisper-threads.ts).
+tasks.register<Exec>("whisperThreads") {
+    group = "verification"
+    description = "Time whisper on the test clip with four threads down to one, alone and beside a busy core"
+    dependsOn("prepareRuntime", "prepareE2eFixtures", ":frontend:nodeSetup")
+    doFirst {
+        applyE2eEnv(this as Exec)
+        setCommandLine(nodeExe.absolutePath, "whisper-threads.ts")
+    }
+}
+
 // ---- integrationTest: the Integration-tagged backend tests without Nix (roadmap item 51) ----
 // The backend's own `integrationTest` task (ADR 0021) reads the managed tools and the TEST_*
 // fixtures from the environment, which the devenv exports. This wraps it so a clean checkout can

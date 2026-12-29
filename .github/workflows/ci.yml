@@ -552,6 +552,15 @@ jobs:
       - name: gradlew.bat e2e
         shell: cmd
         run: gradlew.bat e2e
+      # Whisper runs ten times slower on some of these machines (docs/known-issues.md). This measures
+      # whether its threads are the reason, also when the journey stopped because of it. It never reddens
+      # the job, and it goes once the cause is settled.
+      - name: gradlew.bat whisperThreads
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: cmd
+        run: gradlew.bat whisperThreads
       # Roadmap item 67: the TUI's journey against the real service, as on Linux - in a ConPTY.
       - name: gradlew.bat tuiJourney
         shell: cmd
