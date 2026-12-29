@@ -32,12 +32,12 @@ New ADRs are appended with the next free number. A superseded ADR gets `Status: 
 | 0024 | [Audio storage: original kept only until chunking, chunks stored as FLAC](0024-audio-storage-original-until-chunking-flac-chunks.md) | superseded by [0052](0052-canonical-clip-in-database-chunks-as-windows.md) | 2026-10-07 |
 | 0025 | [Nix build uses Gradle's default JVM memory settings](0025-nix-build-gradle-default-jvm-memory.md) | accepted | 2026-10-08 |
 | 0026 | [No rule for where test fixtures live](0026-no-rule-for-test-fixture-location.md)          | accepted | 2026-10-09 |
-| 0027 | [Automatic speaker count allows one speaker](0027-auto-speaker-count-allows-one-speaker.md) | accepted | 2026-10-09 |
+| 0027 | [Automatic speaker count allows one speaker](0027-auto-speaker-count-allows-one-speaker.md) | accepted, the largest-gap rule replaced by [0072](0072-automatic-speakers-by-distance-and-speech.md) | 2026-10-09 |
 | 0028 | [Speakers table; segments reference their speaker by `speaker_id`](0028-speakers-table-and-segment-speaker-id.md) | accepted | 2026-10-09 |
 | 0029 | [Contract-first frontend with shared API examples](0029-contract-first-frontend-shared-api-examples.md) | accepted | 2026-10-09 |
 | 0030 | [Segment text is trimmed in every output](0030-trimmed-segment-text-in-all-outputs.md) | accepted, json download point dropped by [0035](0035-no-json-download.md) | 2026-10-09 |
 | 0031 | [Frontend routing with react-router, state with XState](0031-frontend-routing-react-router-state-xstate.md) | accepted | 2026-10-09 |
-| 0032 | [Speaker-distance threshold 0.5448 for CAM++](0032-speaker-distance-threshold-for-campplus.md) | accepted | 2026-10-09 |
+| 0032 | [Speaker-distance threshold 0.5448 for CAM++](0032-speaker-distance-threshold-for-campplus.md) | accepted, the threshold now also sets the number of speakers ([0072](0072-automatic-speakers-by-distance-and-speech.md)) | 2026-10-09 |
 | 0033 | [Design system: tokens, Radix primitives, IBM Plex Sans](0033-design-system-tokens-radix-plex.md) | accepted, theme storage amended by [0068](0068-one-theme-token-file-for-every-frontend.md) | 2026-10-09 |
 | 0034 | [Speaker labels in downloads are the stored speaker names](0034-speaker-labels-are-stored-names.md) | accepted | 2026-10-09 |
 | 0035 | [No json transcript download](0035-no-json-download.md) | accepted | 2026-10-09 |
@@ -77,4 +77,5 @@ New ADRs are appended with the next free number. A superseded ADR gets `Status: 
 | 0069 | [The TUI reads its input through termina](0069-tui-input-through-termina.md) | accepted | 2026-11-16 |
 | 0070 | [The TUI reports its drawn frames to its pty tests](0070-tui-reports-its-frames-to-the-pty-tests.md) | accepted | 2026-11-18 |
 | 0071 | [Canon TDD's step 3 has two rounds: make it run, then make it right](0071-canon-tdd-make-it-run-then-make-it-right.md) | accepted, amends [0009](0009-approval-gated-canon-tdd-workflow.md) and AGENTS.md § Canon TDD step 3 | 2026-11-21 |
-| 0073 | [A CI job without a runner reddens the run and is re-run by itself](0073-ci-jobs-without-a-runner.md) | accepted | 2026-12-26 |
+| 0072 | [Automatic speakers: a fixed distance, and enough speech](0072-automatic-speakers-by-distance-and-speech.md) | accepted, amends [0027](0027-auto-speaker-count-allows-one-speaker.md) and [0032](0032-speaker-distance-threshold-for-campplus.md) | 2026-12-26 |
+| 0073 | [A CI job without a runner: `main` runs it again, a pull request may merge without a Mac](0073-ci-jobs-without-a-runner.md) | accepted, amended 2026-12-28 | 2026-12-26 |

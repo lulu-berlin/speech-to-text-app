@@ -20,10 +20,10 @@ class ClusteringSpec :
                     val none = emptyArray<FloatArray>()
                     val one = arrayOf(floatArrayOf(0.6f, 0.8f))
 
-                    clusterSegments(none, k = null, maxSpeakers = 8).shouldBe(emptyList())
-                    clusterSegments(none, k = 3, maxSpeakers = 8).shouldBe(emptyList())
-                    clusterSegments(one, k = null, maxSpeakers = 8).shouldBe(listOf(0))
-                    clusterSegments(one, k = 3, maxSpeakers = 8).shouldBe(listOf(0))
+                    labels(none, k = null, maxSpeakers = 8).shouldBe(emptyList())
+                    labels(none, k = 3, maxSpeakers = 8).shouldBe(emptyList())
+                    labels(one, k = null, maxSpeakers = 8).shouldBe(listOf(0))
+                    labels(one, k = 3, maxSpeakers = 8).shouldBe(listOf(0))
                 }
             }
         }
@@ -40,8 +40,8 @@ class ClusteringSpec :
 
                     fun pair(c: Float) = arrayOf(floatArrayOf(1f, 0f), floatArrayOf(c, sqrt(1f - c * c)))
 
-                    clusterSegments(pair(below), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0))
-                    clusterSegments(pair(atOrAbove), k = null, maxSpeakers = 8).shouldBe(listOf(0, 1))
+                    labels(pair(below), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0))
+                    labels(pair(atOrAbove), k = null, maxSpeakers = 8).shouldBe(listOf(0, 1))
                 }
             }
         }
@@ -98,71 +98,161 @@ class ClusteringSpec :
                 then("they yield three speakers") {
                     // Every cross-group distance is exactly 1, above the threshold.
                     SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(1.0)
-                    // Merge heights in order: 0.04, 0.2, 0.4, 1, 1; gaps 0.16, 0.2, 0.6, 0. The largest gap is gap 2,
-                    // so k = n - (2 + 1) = 6 - 3 = 3: the cut leaves the three within-group merges.
-                    clusterSegments(threeOrthogonalPairs(), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0, 1, 1, 2, 2))
+                    // Merge heights in order: 0.04, 0.2, 0.4, 1, 1. The two merges at 1 are not applied, so k = 3.
+                    labels(threeOrthogonalPairs(), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0, 1, 1, 2, 2))
                 }
             }
         }
 
-        given("two groups of three whose largest height gap lies below the last max_speakers merges") {
-            `when`("they are clustered in auto mode with max_speakers 3") {
-                then("the larger gap lower in the tree is ignored and the largest gap among the last 3 merges is cut") {
-                    SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(1.0)
+        given("two similar voices and a very different one, two segments each") {
+            `when`("they are clustered in auto mode with room for them, and with max_speakers 2") {
+                then(
+                    "they yield three speakers, although the last jump between merge heights is the largest; at most 2 joins the similar ones",
+                ) {
+                    // Pairs at cos²(22.5°) - sin²(22.5°) = cos(45°): three merges at 1 - 0.7071 ≈ 0.29. The centers of A
+                    // and B are u apart in cosine and every A-B dot product is cos²(22.5°)·u = 0.4: a merge at 0.60. C is
+                    // orthogonal to both: the last merge at 1.00. Jumps 0, 0, 0.31, 0.40: a cut at the largest would leave
+                    // two speakers; two merges at or above 0.5448 are left out, so three.
+                    val center = cos(Math.toRadians(22.5))
+                    val spread = sin(Math.toRadians(22.5))
+                    val u = 0.4 / (center * center)
 
-                    // A pair at dot product c plus a third point at dot product t from both: the pair merges at 1 - c,
-                    // the third point joins at the mean of two equal distances, 1 - t. Third point: r = a·(p + q) + b·z
-                    // with a = t / (1 + c) and b = sqrt(1 - 2t² / (1 + c)), z orthogonal to p and q. Each group lives
-                    // in its own three dimensions, so every cross-group distance is exactly 1.
-                    fun group(
-                        c: Double,
-                        t: Double,
-                        offset: Int,
-                    ): List<FloatArray> {
-                        val a = t / (1 + c)
-                        val b = sqrt(1 - 2 * t * t / (1 + c))
-                        return listOf(
-                            doubleArrayOf(1.0, 0.0, 0.0),
-                            doubleArrayOf(c, sqrt(1 - c * c), 0.0),
-                            doubleArrayOf(a * (1 + c), a * sqrt(1 - c * c), b),
-                        ).map { v -> FloatArray(6) { d -> if (d - offset in 0..2) v[d - offset].toFloat() else 0f } }
+                    fun pair(
+                        voice: DoubleArray,
+                        spreadDim: Int,
+                    ) = listOf(spread, -spread).map { s ->
+                        FloatArray(6) { d ->
+                            (
+                                if (d < 3) {
+                                    center * voice[d]
+                                } else if (d == spreadDim) {
+                                    s
+                                } else {
+                                    0.0
+                                }
+                            ).toFloat()
+                        }
                     }
-                    // Merge heights 0.015 (A pair), 0.55 (B pair), 0.6 (A third), 0.65 (B third), 1 (A + B);
-                    // gaps 0.535, 0.05, 0.05, 0.35. Over all gaps the largest is gap 0 (k = 6 - 1 = 5); among the
-                    // last max_speakers = 3 gaps (gaps 1..3) it is gap 3, so k = 6 - (3 + 1) = 2: groups A and B.
-                    val embeddings = (group(c = 0.985, t = 0.4, offset = 0) + group(c = 0.45, t = 0.35, offset = 3)).toTypedArray()
+                    val a = pair(doubleArrayOf(1.0, 0.0, 0.0), spreadDim = 3)
+                    val b = pair(doubleArrayOf(u, sqrt(1 - u * u), 0.0), spreadDim = 4)
+                    val c = pair(doubleArrayOf(0.0, 0.0, 1.0), spreadDim = 5)
 
-                    clusterSegments(embeddings, k = null, maxSpeakers = 3).shouldBe(listOf(0, 0, 0, 1, 1, 1))
+                    val embeddings = (a + b + c).toTypedArray()
+
+                    labels(embeddings, k = null, maxSpeakers = 8).shouldBe(listOf(0, 0, 1, 1, 2, 2))
+                    labels(embeddings, k = null, maxSpeakers = 2).shouldBe(listOf(0, 0, 0, 0, 1, 1))
                 }
             }
         }
 
-        given("orthogonal segments, so every merge height is 1 and every gap is 0") {
+        given("voices with just too little and just enough speech for a speaker, in a long and in a short recording") {
+            `when`("they are clustered in auto mode") {
+                then("6 s are enough, or a tenth of all speech when that is less; the rows of a smaller cluster get no speaker") {
+                    val voices = Array(3) { row -> FloatArray(3) { if (it == row) 1f else 0f } }
+
+                    suspend fun labels(vararg speechMs: Long) = clusterSegments(voices, speechMs, k = null, maxSpeakers = 8)
+
+                    labels(40_000, 5_999, 40_000).shouldBe(listOf(0, null, 1))
+                    labels(40_000, 6_000, 40_000).shouldBe(listOf(0, 1, 2))
+                    // 9 s and 1 s make 10 s, a tenth of which is 1 s; 9.01 s and 0.99 s fall just short of it.
+                    labels(4_500, 1_000, 4_500).shouldBe(listOf(0, 1, 2))
+                    labels(4_500, 990, 4_510).shouldBe(listOf(0, null, 1))
+                }
+            }
+        }
+
+        given("twelve voices with a second of speech each, so that none has a tenth of it") {
+            `when`("they are clustered in auto mode") {
+                then("all of them count as speakers") {
+                    val voices = orthogonalVoices(12)
+
+                    clusterSegments(voices, LongArray(12) { 1_000 }, k = null, maxSpeakers = 20).shouldBe(List(12) { it })
+                }
+            }
+        }
+
+        given("twelve voices with 3 s of speech each, so that none has a tenth of it") {
+            `when`("they are clustered in auto mode with max_speakers 8") {
+                then("all of them count, and they are joined until eight speakers are left") {
+                    // 36 s of speech, so a speaker needs 3.6 s. All distances are 1: no merge is below the threshold, and
+                    // four of them bring the twelve voices down to eight.
+                    val voices = orthogonalVoices(12)
+
+                    clusterSegments(voices, LongArray(12) { 3_000 }, k = null, maxSpeakers = 8)
+                        .toSet()
+                        .shouldBe((0..7).toSet())
+                }
+            }
+
+            `when`("two of them are nearer to each other than the rest and max_speakers is 11") {
+                then("those two are joined") {
+                    // Rows 4 and 9 are at 1 - 0.4 = 0.6, every other pair is at 1.
+                    SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(0.6)
+                    val voices = orthogonalVoices(12)
+                    voices[9][4] = 0.4f
+                    voices[9][9] = sqrt(0.84f)
+
+                    clusterSegments(voices, LongArray(12) { 3_000 }, k = null, maxSpeakers = 11)
+                        .shouldBe(listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 4, 9, 10))
+                }
+            }
+        }
+
+        given("speakers A, B and C with 40 s of speech each, and two other voices that reach 6 s only together") {
+            `when`("they are clustered in auto mode with max_speakers 2") {
+                then("the nearest speakers, A and B, are joined; the two voices together take no speaker's place") {
+                    // 126 s of speech, so a speaker needs 6 s. Distances: the two voices 1 - 0.4 = 0.6, A-B 1 - 0.3 = 0.7,
+                    // A-C and B-C 1 - 0.2 = 0.8, every other pair 1. The tree joins the two voices, then A-B, then AB-C.
+                    SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(0.6)
+                    val embeddings =
+                        arrayOf(
+                            floatArrayOf(sqrt(0.3f), sqrt(0.7f), 0f, 0f, 0f, 0f), // A
+                            floatArrayOf(sqrt(0.3f), 0f, sqrt(0.7f), 0f, 0f, 0f), // B
+                            floatArrayOf(0.2f / sqrt(0.3f), 0f, 0f, sqrt(1f - 0.04f / 0.3f), 0f, 0f), // C
+                            floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f),
+                            floatArrayOf(0f, 0f, 0f, 0f, 0.4f, sqrt(0.84f)),
+                        )
+
+                    clusterSegments(embeddings, longArrayOf(40_000, 40_000, 40_000, 3_000, 3_000), k = null, maxSpeakers = 2)
+                        .shouldBe(listOf(0, 0, 1, null, null))
+                }
+            }
+        }
+
+        given("two similar speakers and a very different voice with too little speech") {
+            `when`("they are clustered in auto mode with max_speakers 2") {
+                then("the small cluster takes no speaker's place: the two similar speakers stay apart") {
+                    // A-B at 1 - 0.4 = 0.6, the third voice at 1 from both: the first merge of the tree is A-B.
+                    val embeddings = arrayOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(0.4f, sqrt(0.84f), 0f), floatArrayOf(0f, 0f, 1f))
+
+                    clusterSegments(embeddings, longArrayOf(40_000, 40_000, 3_000), k = null, maxSpeakers = 2)
+                        .shouldBe(listOf(0, 1, null))
+                }
+            }
+        }
+
+        given("orthogonal segments, so every merge height is 1") {
             `when`("they are clustered in auto mode") {
                 then("the count is clamped to max_speakers") {
                     SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(1.0)
-
-                    fun orthogonal(n: Int) = Array(n) { row -> FloatArray(n) { if (it == row) 1f else 0f } }
-                    // All gaps tie at 0, so the first gap of the window wins: idx = start = max(0, (n - 2) - maxSpeakers).
-                    // n = 3, maxSpeakers = 1: idx 0, k = 3 - 1 = 2, clamped to 1.
-                    // n = 4, maxSpeakers = 2: idx 0, k = 4 - 1 = 3, clamped to 2. The merges are (0, 1), (0, 2), (0, 3)
-                    // (ties go to the lower pair); cutting after the first two leaves {0, 1, 2} and {3}.
-                    clusterSegments(orthogonal(3), k = null, maxSpeakers = 1).shouldBe(listOf(0, 0, 0))
-                    clusterSegments(orthogonal(4), k = null, maxSpeakers = 2).shouldBe(listOf(0, 0, 0, 1))
+                    // No merge is below the threshold, so k = n, clamped to maxSpeakers. n = 4, maxSpeakers = 2: the merges
+                    // are (0, 1), (0, 2), (0, 3) (ties go to the lower pair); applying the first two leaves {0, 1, 2} and {3}.
+                    labels(orthogonalVoices(2), k = null, maxSpeakers = 1).shouldBe(listOf(0, 0))
+                    labels(orthogonalVoices(3), k = null, maxSpeakers = 1).shouldBe(listOf(0, 0, 0))
+                    labels(orthogonalVoices(4), k = null, maxSpeakers = 2).shouldBe(listOf(0, 0, 0, 1))
                 }
             }
         }
 
         given("three segments whose last merge is below the speaker threshold") {
             `when`("they are clustered in auto mode") {
-                then("they yield one speaker (ADR 0027), although the largest-gap rule alone would split them") {
+                then("they yield one speaker (ADR 0027)") {
                     // Unit vectors at 0°, 10° and 30°: merge 1 is {0} + {1} at d(10°) ≈ 0.015; merge 2 is {0, 1} + {2}
-                    // at (d(30°) + d(20°)) / 2 ≈ 0.097, the last and highest merge. The single gap would give
-                    // k = 3 - (0 + 1) = 2; below the threshold the count is 1.
+                    // at (d(30°) + d(20°)) / 2 ≈ 0.097, the last and highest merge.
                     val lastHeight = (distanceAt(30.0) + distanceAt(20.0)) / 2
                     lastHeight.shouldBeLessThan(SPEAKER_DISTANCE_THRESHOLD)
 
-                    clusterSegments(arrayOf(unitAt(0.0), unitAt(10.0), unitAt(30.0)), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0, 0))
+                    labels(arrayOf(unitAt(0.0), unitAt(10.0), unitAt(30.0)), k = null, maxSpeakers = 8).shouldBe(listOf(0, 0, 0))
                 }
             }
         }
@@ -175,13 +265,13 @@ class ClusteringSpec :
                     val embeddings = threeOrthogonalPairs()
 
                     // k = 2: four merges leave {0, 1, 2, 3} and {4, 5}.
-                    clusterSegments(embeddings, k = 2, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 1, 1))
+                    labels(embeddings, k = 2, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 1, 1))
                     // k = 4: two merges leave {0, 1}, {2}, {3} and {4, 5}.
-                    clusterSegments(embeddings, k = 4, maxSpeakers = 1).shouldBe(listOf(0, 0, 1, 2, 3, 3))
-                    clusterSegments(embeddings, k = 1, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 0, 0))
+                    labels(embeddings, k = 4, maxSpeakers = 1).shouldBe(listOf(0, 0, 1, 2, 3, 3))
+                    labels(embeddings, k = 1, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 0, 0))
                     // Clamped: k = 0 counts as 1, k = 10 as n = 6 (no merge applied).
-                    clusterSegments(embeddings, k = 0, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 0, 0))
-                    clusterSegments(embeddings, k = 10, maxSpeakers = 1).shouldBe(listOf(0, 1, 2, 3, 4, 5))
+                    labels(embeddings, k = 0, maxSpeakers = 1).shouldBe(listOf(0, 0, 0, 0, 0, 0))
+                    labels(embeddings, k = 10, maxSpeakers = 1).shouldBe(listOf(0, 1, 2, 3, 4, 5))
                 }
             }
         }
@@ -191,7 +281,7 @@ class ClusteringSpec :
                 then("A, appearing first, is speaker 0 and B is speaker 1") {
                     // A and B on orthogonal planes (cross distances exactly 1, above the threshold); A pair (rows 0, 2)
                     // at 1 - 0.8 = 0.2, B pair (rows 1, 3) at 1 - 0.96 = 0.04. Merges: (1, 3) at 0.04, (0, 2) at 0.2,
-                    // (0, 1) at 1; gaps 0.16, 0.8, so auto k = 4 - (1 + 1) = 2, like the fixed count. The cut keeps the
+                    // (0, 1) at 1, the only one not applied, so auto k = 2, like the fixed count. The cut keeps the
                     // B pair's merge first, but numbering follows segment order: row 0 (A) gets 0, row 1 (B) gets 1.
                     SPEAKER_DISTANCE_THRESHOLD.shouldBeLessThan(1.0)
                     val embeddings =
@@ -202,8 +292,8 @@ class ClusteringSpec :
                             floatArrayOf(0f, 0f, 0.96f, 0.28f),
                         )
 
-                    clusterSegments(embeddings, k = null, maxSpeakers = 8).shouldBe(listOf(0, 1, 0, 1))
-                    clusterSegments(embeddings, k = 2, maxSpeakers = 8).shouldBe(listOf(0, 1, 0, 1))
+                    labels(embeddings, k = null, maxSpeakers = 8).shouldBe(listOf(0, 1, 0, 1))
+                    labels(embeddings, k = 2, maxSpeakers = 8).shouldBe(listOf(0, 1, 0, 1))
                 }
             }
         }
@@ -248,7 +338,7 @@ class ClusteringSpec :
                         val embeddings = randomNormalizedMatrix(seed, n)
                         for (k in listOf(null, 2, 3, 7)) {
                             withClue("seed $seed, n $n, k $k") {
-                                clusterSegments(embeddings, k = k, maxSpeakers = 8)
+                                labels(embeddings, k = k, maxSpeakers = 8)
                                     .shouldBe(naiveClusterSegments(embeddings, k = k, maxSpeakers = 8))
                             }
                         }
@@ -257,6 +347,13 @@ class ClusteringSpec :
             }
         }
     })
+
+/** [clusterSegments] of rows with 10 s of speech each, so every cluster has enough for a speaker. */
+private suspend fun labels(
+    embeddings: Array<FloatArray>,
+    k: Int?,
+    maxSpeakers: Int,
+) = clusterSegments(embeddings, LongArray(embeddings.size) { 10_000 }, k, maxSpeakers)
 
 /**
  * Three groups of two unit vectors, each group on its own plane, so every cross-group distance is exactly 1. Within-group
@@ -274,6 +371,9 @@ private fun threeOrthogonalPairs() =
 
 /** The merged `(i, j)` index pairs, in merge order. */
 private fun List<Merge>.pairs() = map { it.i to it.j }
+
+/** [n] voices with one row each, every two of them at distance 1. */
+private fun orthogonalVoices(n: Int) = Array(n) { row -> FloatArray(n) { if (it == row) 1f else 0f } }
 
 /** The unit vector at [degrees] in the plane. */
 private fun unitAt(degrees: Double) = floatArrayOf(cos(Math.toRadians(degrees)).toFloat(), sin(Math.toRadians(degrees)).toFloat())
