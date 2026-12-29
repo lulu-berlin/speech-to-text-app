@@ -12,8 +12,8 @@ thresholds the transcript and its UI show — at the same accuracy as the Kotlin
 
 ## Evidence
 
-`stt/diarization`: 15 suites, 53 scenarios — the pure parts (`FbankSpec` 6, `ClusteringSpec` 13,
-`SpeakerIdsSpec` 7, `EmbeddingWindowsSpec` 5, `L2NormalizeSpec`, `SpeakerTurnsSpec`,
+`stt/diarization`: 15 suites, 60 scenarios — the pure parts (`FbankSpec` 6, `ClusteringSpec` 19,
+`SpeakerIdsSpec` 8, `EmbeddingWindowsSpec` 5, `L2NormalizeSpec`, `SpeakerTurnsSpec`,
 `SpeakerModelMetadataSpec`) and the model-bound ones (`EmbeddingsSpec` 7, `SpeakerModelSpec`,
 `SpeakerThresholdSpec`, `StreamedDiarizationIntegrationSpec`, `LibriSpeechDiarizationSpec`,
 `SpeakerDiarizerReloadIntegrationSpec`, `ClusteringHeapIntegrationSpec`). The guide §9–§10 is the
@@ -50,7 +50,7 @@ what this item produces.
 Draft. One line per suite; each scenario inside it is a TDD cycle against the annex's list.
 
 - [ ] `diarization/ClusteringHeapIntegrationSpec.kt` — 2 scenarios (integration)
-- [ ] `diarization/ClusteringSpec.kt` — 13 scenarios
+- [ ] `diarization/ClusteringSpec.kt` — 19 scenarios
 - [ ] `diarization/EmbeddingWindowsSpec.kt` — 5 scenarios
 - [ ] `diarization/EmbeddingsSpec.kt` — 7 scenarios (integration)
 - [ ] `diarization/FbankSpec.kt` — 6 scenarios
@@ -58,7 +58,7 @@ Draft. One line per suite; each scenario inside it is a TDD cycle against the an
 - [ ] `diarization/LibriSpeechDiarizationSpec.kt` — 1 scenario (integration)
 - [ ] `diarization/OnnxRuntimeSpec.kt` — 2 scenarios
 - [ ] `diarization/SpeakerDiarizerReloadIntegrationSpec.kt` — 1 scenario (integration)
-- [ ] `diarization/SpeakerIdsSpec.kt` — 7 scenarios
+- [ ] `diarization/SpeakerIdsSpec.kt` — 8 scenarios
 - [ ] `diarization/SpeakerModelMetadataSpec.kt` — 2 scenarios
 - [ ] `diarization/SpeakerModelSpec.kt` — 2 scenarios (integration)
 - [ ] `diarization/SpeakerThresholdSpec.kt` — 1 scenario (integration)

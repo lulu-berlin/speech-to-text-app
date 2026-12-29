@@ -9,7 +9,7 @@ Assign a speaker index to every transcript segment of a task in pure Kotlin, rep
 
 ## Already decided
 
-- [ADR 0003 — Kotlin diarization with CAM++ ONNX](../decisions/0003-kotlin-diarization-campplus-onnx.md): clustering (UPGMA + largest-gap speaker count), short-segment rescue, and turn merging are ported 1:1; the oracle's 0.35 threshold is re-tuned for CAM++.
+- [ADR 0003 — Kotlin diarization with CAM++ ONNX](../decisions/0003-kotlin-diarization-campplus-onnx.md): clustering (UPGMA + largest-gap speaker count), short-segment rescue, and turn merging are ported 1:1; the oracle's 0.35 threshold is re-tuned for CAM++. The largest-gap speaker count was replaced on 2026-12-26 by [ADR 0072](../decisions/0072-automatic-speakers-by-distance-and-speech.md): the speakers are the clusters at least the threshold apart that have enough speech.
 - [ADR 0027 — Automatic speaker count allows one speaker](../decisions/0027-auto-speaker-count-allows-one-speaker.md): amends ADR 0003's speaker-count rule: one speaker whenever the last merge is below the threshold, not only for two segments.
 - [ADR 0002 — No Python, oracle only](../decisions/0002-no-python-oracle-only.md): `docs/oracle/transcribe.py` is read, never run.
 - [ADR 0004 — Chunked transcription, SIGSTOP pause](../decisions/0004-chunked-transcription-sigstop-pause.md): in-JVM phases pause cooperatively via a pause gate.
@@ -83,7 +83,7 @@ Approved 2026-10-09 with the spec. Behaviors only; discovered scenarios are appe
 - [x] UPGMA merge heights equal hand-computed average-linkage distances for a 4-point matrix
 - [x] On tied distances, the lower-index pair is merged first
 - [x] Auto mode: three well-separated groups yield three speakers
-- [x] Auto mode looks for the largest gap only among the last `max_speakers` merges; a larger gap lower in the tree is ignored
+- [x] Auto mode looks for the largest gap only among the last `max_speakers` merges; a larger gap lower in the tree is ignored (this test was deleted in roadmap item 83, when [ADR 0072](../decisions/0072-automatic-speakers-by-distance-and-speech.md) replaced the largest-gap rule)
 - [x] Auto mode never returns more than `max_speakers` speakers
 - [x] Auto mode: when even the last merge is below the threshold, one speaker (ADR 0027)
 - [x] Fixed `k` returns exactly `k` speakers, clamped to `[1, n]`; fixed `k = 1` returns all 0; `max_speakers` is ignored

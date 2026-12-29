@@ -5,69 +5,33 @@ import kotlinx.coroutines.ensureActive
 import stt.pause.PauseGate
 
 /**
- * Cosine distance below which the last (highest) merge means one speaker in auto mode (ADR 0027): 0.5448, measured
- * for CAM++ on 18 LibriSpeech clips of 6 readers as the value with the fewest misclassified pairs (ADR 0032).
- */
-internal const val SPEAKER_DISTANCE_THRESHOLD = 0.5448
-
-/**
  * The `speakerId` (0-based) of every row of [embeddings] (L2-normalized, one per clustered segment), by average-linkage
  * (UPGMA) agglomerative clustering on cosine distance. Ported from the retired Python oracle's
- * `cluster_segments` (git history); [k] = `null` picks the count automatically (ADR 0027), otherwise it is the fixed count,
- * clamped to `[1, n]` and not limited by [maxSpeakers]. [gate] and cancellation are checked between merges and
- * [onMergeDone] reports `(merges done, total merges)` (see [upgmaMerges]).
+ * `cluster_segments` (git history); [k] = `null` picks the speakers automatically (see [automaticLabels]), where the rows
+ * of a cluster with too little of the rows' [speechMs] get `null`. Otherwise [k] is the fixed count, clamped to `[1, n]`
+ * and not limited by [maxSpeakers]. [gate] and cancellation are checked between merges and [onMergeDone] reports
+ * `(merges done, total merges)` (see [upgmaMerges]).
  */
 internal suspend fun clusterSegments(
     embeddings: Array<FloatArray>,
+    speechMs: LongArray,
     k: Int?,
     maxSpeakers: Int,
     gate: PauseGate? = null,
     onMergeDone: Progress = { _, _ -> },
-): List<Int> {
+): List<Int?> {
     val n = embeddings.size
     if (n <= 1) return List(n) { 0 }
     val merges = upgmaMerges(embeddings, gate, onMergeDone)
-    val speakerCount =
-        when {
-            k != null -> k.coerceIn(1, n)
-            merges.last().height < SPEAKER_DISTANCE_THRESHOLD -> 1
-            n == 2 -> 2
-            else -> largestGapCount(merges, maxSpeakers)
-        }
-    return cutLabels(n, merges.take(n - speakerCount))
-}
-
-/**
- * Speaker count at the largest gap between consecutive merge heights, searched only among the last [maxSpeakers]
- * gaps (the top of the tree, so near-duplicate first merges cannot dominate): a cut after merge `idx` (the first
- * maximum of `heights[g + 1] - heights[g]` from `start = max(0, gaps - maxSpeakers)` on) leaves `n - (idx + 1)` clusters,
- * clamped to `[1, maxSpeakers]`: when the first gap of a full window is the largest, the cut would leave
- * `maxSpeakers + 1` clusters.
- */
-private fun largestGapCount(
-    merges: List<Merge>,
-    maxSpeakers: Int,
-): Int {
-    val gaps = merges.size - 1
-    val start = maxOf(0, gaps - maxSpeakers)
-    var idx = start
-    var largest = Double.NEGATIVE_INFINITY
-    for (g in start until gaps) {
-        val gap = merges[g + 1].height - merges[g].height
-        if (gap > largest) {
-            idx = g
-            largest = gap
-        }
-    }
-    val n = merges.size + 1
-    return (n - (idx + 1)).coerceIn(1, maxSpeakers)
+    if (k != null) return cutLabels(n, merges.take(n - k.coerceIn(1, n)))
+    return automaticLabels(merges, speechMs, maxSpeakers)
 }
 
 /**
  * Labels of [n] rows after applying [merges] with union-find; the roots are numbered in order of first appearance
  * by row index, so the labels are `0 until (number of clusters)`.
  */
-private fun cutLabels(
+internal fun cutLabels(
     n: Int,
     merges: List<Merge>,
 ): List<Int> {
@@ -103,7 +67,7 @@ private fun cutLabels(
  *
  * The chain's merges have non-decreasing heights; they are sorted by height (stable), which reproduces the item 09 merge
  * order. Where two different merges have exactly equal heights the pair at each position may differ — accepted and
- * documented (ADR 0037); the ADR 0027 and largest-gap rules read the heights, which are unchanged apart from ulp-level
+ * documented (ADR 0037); the automatic speaker count reads the heights, which are unchanged apart from ulp-level
  * rounding and tie-run internal order.
  *
  * Before every merge, cancellation of this coroutine and [gate] (ADR 0004) are checked, so a long recording pauses or

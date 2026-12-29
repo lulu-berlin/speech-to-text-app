@@ -196,3 +196,15 @@ tasks.register<Test>("integrationTest") {
             .output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
 }
+
+// Scores the pipeline on the labelled set and prints the report (roadmap item 83); its code lives in the test sources,
+// so it is never shipped. The held-out recordings are left out of `gradle evalBaseline --args="<labels dir> calibration"`.
+tasks.register<JavaExec>("evalBaseline") {
+    group = "evaluation"
+    description = "Score the diarization pipeline on the labelled set (roadmap item 83)"
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("stt.diarization.eval.EvalBaselineKt")
+    // The set lives in the main checkout, beside the worktrees: the first ancestor that has it is the one.
+    val recordings = "workspaces/recordings/set"
+    args(generateSequence(projectDir) { it.parentFile }.map { it.resolve(recordings) }.firstOrNull { it.isDirectory } ?: "../$recordings")
+}

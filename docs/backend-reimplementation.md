@@ -506,16 +506,21 @@ Clustering (average linkage):
   heights are non-decreasing. The current implementation is a nearest-neighbor chain with
   on-demand distances (no distance matrix); any implementation producing the same merge heights
   is equivalent. Exact height ties are implementation-defined and accepted — they may change the
-  merged pair and, at a gap boundary, the automatic count.
-- Auto count: if the last merge height `< 0.5448` → 1 speaker; else if n == 2 → 2; else search
-the last `max_speakers` gaps for the first largest gap (argmax), `k = n − (index + 1)`, clamp to
-`[1, max_speakers]`.
-- Fixed count: clamp to `[1, n]`, ignore `max_speakers`.
-- Apply the first `n − k` merges with union-find; relabel roots by first appearance in segment
-order (0-based).
-- Short-segment rescue: for each cluster, centroid = L2-normalized sum of its long-segment
-embeddings (zero vector if none); each short segment takes the label of the non-zero centroid with
-the highest dot product (first on ties); no centroids → labels unchanged; no relabeling.
+  merged pair.
+- Auto (ADR 0072): apply the merges with height `< 0.5448`. The speakers are the clusters with at least
+  6000 ms of speech (the sum of their segments' durations), or a tenth of all clustered speech when that
+  is less; every cluster when none has that much. Decide this once, before the next step. While there are
+  more than `max_speakers`, apply the next merge; a merged cluster is a speaker when it contains at least
+  one of the speakers decided before, so clusters with too little speech never become one together, and
+  when no cluster had enough, all of them are joined down to exactly `max_speakers`. Number the speakers
+  by first appearance; the segments of the other clusters have no speaker yet.
+- Fixed count: clamp to `[1, n]`, ignore `max_speakers` and the speech minimum; apply the first `n − k`
+  merges.
+- Merges are applied with union-find; roots are labelled by first appearance in segment order (0-based).
+- Rescue: for each speaker, centroid = L2-normalized sum of the embeddings of its clustered segments (zero
+  vector if none); each short segment, and in auto mode each segment without a speaker, takes the label of
+  the non-zero centroid with the highest dot product (first on ties); no centroids → labels unchanged; no
+  relabeling.
 - Store one `speakers` row per distinct id (`Speaker N`) and set every segment's `speaker_id` in
 one transaction; count mismatch stores nothing; storing again replaces the previous speakers.
 - Speaker summary log: per speaker, `speaker N: n segments, within-cos x.xxx` (1.0 for one
@@ -683,8 +688,10 @@ fixtures and the current behavior in `docs/specs/*.md` and `backend/src/` for ex
       results in order; pause/cancel between windows
 - [ ] Average-linkage merge heights equal hand-computed values; exact ties are resolved
       reproducibly for a given input (the exact pair need not match another implementation);
-      auto-k: one speaker below the threshold, two for n=2, largest gap within the last
-      `max_speakers` merges, clamped; fixed k clamps to [1,n]; labels by first appearance
+      auto: the speakers are the clusters at least the threshold apart with enough speech (6 s, or a
+      tenth of it all; every cluster when none has it), decided before they are joined closest first
+      down to `max_speakers`, and the other clusters' segments go to the nearest speaker; fixed k
+      clamps to [1,n]; labels by first appearance
 - [ ] Short segments (< 500 ms) are not clustered; exactly 500 ms is; all-short clusters all;
       rescue to the nearest non-zero centroid, ties to the lower speaker; no centroids → unchanged
 - [ ] Speakers are stored as `Speaker N` in one transaction; count mismatch stores nothing;

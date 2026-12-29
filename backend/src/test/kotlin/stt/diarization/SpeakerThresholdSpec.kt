@@ -4,6 +4,8 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.BehaviorSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
+import io.kotest.matchers.shouldBe
 import stt.Integration
 import stt.config.realSpeakerModelPath
 import java.nio.file.Files
@@ -13,11 +15,10 @@ class SpeakerThresholdSpec :
     BehaviorSpec({
         tags(Integration)
 
-        given("the 18 LibriSpeech fixture clips of 6 readers (ADR 0032), whole and as 5 s excerpts at 0.5–5.5 s") {
-            `when`("every pair within the whole clips and within the excerpts is compared by cosine distance") {
-                then("same-speaker distances fall below the speaker threshold and different-speaker distances are at or above it") {
-                    // ADR 0032: at the tuned threshold the whole-clip and 5 s-excerpt pairs are all classified correctly
-                    // (1.5 s and 3 s excerpts overlap at every threshold and are not checked).
+        given("the 18 LibriSpeech fixture clips of 6 readers (ADR 0032), whole and as excerpts of 1.5, 3, 5 and 8 s from 0.5 s on") {
+            `when`("every pair within the whole clips and within each excerpt length is compared by cosine distance") {
+                then("the speaker threshold misjudges at most 5 of the 616 pairs, and none of the whole clips or 5 s excerpts") {
+                    // ADR 0032's measurement of the pinned model at 0.5448.
                     val ids =
                         Files
                             .list(librispeechClips())
@@ -28,20 +29,27 @@ class SpeakerThresholdSpec :
                     val pcms = decodeLibrispeech(tempdir("librispeech").toPath(), ids)
                     SpeakerModel.load(realSpeakerModelPath()).use { model ->
                         val embedder = Embeddings(model)
-                        val whole =
-                            ids.map { id ->
-                                id to
-                                    embedder.embed(pcmSource(pcms.getValue(id)), listOf(segment(0, pcms.getValue(id).size / 16L)))[0]
-                            }
-                        val excerpts =
-                            ids
-                                .filter { pcms.getValue(it).size / 16L >= 5_500 }
-                                .map { id -> id to embedder.embed(pcmSource(pcms.getValue(id)), listOf(segment(500, 5_500)))[0] }
 
-                        for ((name, items) in listOf("whole clips" to whole, "5 s excerpts" to excerpts)) {
-                            withClue("$name (threshold $SPEAKER_DISTANCE_THRESHOLD)") {
-                                misclassifiedPairs(items).shouldBeEmpty()
+                        suspend fun embedded(
+                            id: String,
+                            startMs: Long,
+                            endMs: Long,
+                        ) = id to embedder.embed(pcmSource(pcms.getValue(id)), listOf(segment(startMs, endMs)))[0]
+
+                        fun lengthMs(id: String) = pcms.getValue(id).size / 16L
+                        val whole = ids.map { embedded(it, 0, lengthMs(it)) }
+                        val excerpts =
+                            listOf(1_500L, 3_000L, 5_000L, 8_000L).associateWith { ms ->
+                                ids.filter { lengthMs(it) >= 500 + ms }.map { embedded(it, 500, 500 + ms) }
                             }
+
+                        withClue("threshold $SPEAKER_DISTANCE_THRESHOLD") {
+                            withClue("whole clips") { misclassifiedPairs(whole).shouldBeEmpty() }
+                            withClue("5 s excerpts") { misclassifiedPairs(excerpts.getValue(5_000)).shouldBeEmpty() }
+                            val sets = excerpts.values + listOf(whole)
+                            sets.sumOf { it.size * (it.size - 1) / 2 }.shouldBe(616)
+                            val misclassified = sets.flatMap(::misclassifiedPairs)
+                            withClue(misclassified.joinToString("\n")) { misclassified.size.shouldBeLessThanOrEqual(5) }
                         }
                     }
                 }

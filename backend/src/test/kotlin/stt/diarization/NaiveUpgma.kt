@@ -7,13 +7,14 @@ import stt.pause.PauseGate
 /**
  * The item 09 `O(n³)` implementation of [upgmaMerges] and [clusterSegments], kept in test sources as the reference for
  * the nearest-neighbor-chain differential tests (roadmap item 23): it must stay the 1:1 expression of item 09's
- * clustering spec, so that it never drifts from the behavior the chain is compared against.
+ * clustering spec, so that it never drifts from the behavior the chain is compared against. Only its automatic speaker
+ * count is newer: it follows roadmap item 83's rule.
 
  * [naiveUpgmaMerges] matches [upgmaMerges]'s contract exactly (bridge suspend, gate, cancellation, and progress
  * between merges); [naiveClusterSegments] matches [clusterSegments]'s labels for the same inputs. Neither takes the
  * progress callbacks:the differential tests compare merges and labels directly, so no pausing is involved.
 
- * Both are byte-for-byte the pre-switch bodies, renamed only.
+ * The merge loop is byte-for-byte the pre-switch body, renamed only.
  */
 internal suspend fun naiveUpgmaMerges(
     embeddings: Array<FloatArray>,
@@ -66,26 +67,6 @@ internal suspend fun naiveUpgmaMerges(
     return merges
 }
 
-/** Speaker count rule of [clusterSegments], copied verbatim from the production implementation. */
-private fun largestGapCount(
-    merges: List<Merge>,
-    maxSpeakers: Int,
-): Int {
-    val gaps = merges.size - 1
-    val start = maxOf(0, gaps - maxSpeakers)
-    var idx = start
-    var largest = Double.NEGATIVE_INFINITY
-    for (g in start until gaps) {
-        val gap = merges[g + 1].height - merges[g].height
-        if (gap > largest) {
-            idx = g
-            largest = gap
-        }
-    }
-    val n = merges.size + 1
-    return (n - (idx + 1)).coerceIn(1, maxSpeakers)
-}
-
 /** Labels of [n] rows after applying [merges] — copied verbatim from the production implementation. */
 private fun cutLabels(
     n: Int,
@@ -112,8 +93,8 @@ private fun cutLabels(
 
 /**
  * Labels on [embeddings] by the item 09 implementation of [clusterSegments]:naive reference for the
- * label-level differential test. Matches [clusterSegments]'s contract ([k] = `null` is auto mode; the speaker
- * threshold, ADR 0027 and the largest-gap rule all come from the copied code above).
+ * label-level differential test. Matches [clusterSegments]'s contract ([k] = `null` is auto mode, which counts the
+ * clusters at least [SPEAKER_DISTANCE_THRESHOLD] apart, at most [maxSpeakers]).
  */
 internal suspend fun naiveClusterSegments(
     embeddings: Array<FloatArray>,
@@ -126,9 +107,7 @@ internal suspend fun naiveClusterSegments(
     val speakerCount =
         when {
             k != null -> k.coerceIn(1, n)
-            merges.last().height < SPEAKER_DISTANCE_THRESHOLD -> 1
-            n == 2 -> 2
-            else -> largestGapCount(merges, maxSpeakers)
+            else -> minOf(1 + merges.count { it.height >= SPEAKER_DISTANCE_THRESHOLD }, maxSpeakers)
         }
     return cutLabels(n, merges.take(n - speakerCount))
 }

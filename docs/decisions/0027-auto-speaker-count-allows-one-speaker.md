@@ -1,6 +1,6 @@
 # 0027 — Automatic speaker count allows one speaker
 
-Status: accepted · Date: 2026-10-09
+Status: accepted, the largest-gap rule replaced by [0072](0072-automatic-speakers-by-distance-and-speech.md) · Date: 2026-10-09
 
 ## Context
 [ADR 0003](0003-kotlin-diarization-campplus-onnx.md) ports the oracle's clustering 1:1, including how `cluster_segments` picks the speaker count in auto mode: with exactly two clustered segments, one speaker when their distance is below a threshold (0.35 for ECAPA, re-tuned for CAM++); with three or more, the largest gap among the last `max_speakers` merge heights. That gap rule can only yield `k = n − (idx + 1)` with `idx <= n − 3`, i.e. `k >= 2`. So any recording with three or more segments of at least 0.5 s is split into at least two speakers, even a single speaker (a lecture, a voice memo). The user judged the oracle buggy in this regard (roadmap item 09 consultation, 2026-10-09).

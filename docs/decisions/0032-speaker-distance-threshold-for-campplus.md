@@ -1,6 +1,6 @@
 # 0032 — Speaker-distance threshold 0.5448 for CAM++
 
-Status: accepted · Date: 2026-10-09
+Status: accepted, the threshold now also sets the number of speakers ([0072](0072-automatic-speakers-by-distance-and-speech.md)) · Date: 2026-10-09
 
 ## Context
 The oracle's 0.35 cosine-distance threshold was tuned for ECAPA embeddings; [ADR 0003](0003-kotlin-diarization-campplus-onnx.md) requires it to be re-tuned for the CAM++ embeddings of item 08, and [ADR 0027](0027-auto-speaker-count-allows-one-speaker.md) applies it to every automatic speaker count (one speaker when the last merge is below it). Roadmap item 09 fixed the procedure: about 6 LibriSpeech speakers × 3 utterances, whole clips and excerpts of typical segment lengths, the midpoint between the highest same-speaker and the lowest different-speaker distance, or the value with the fewest misclassified pairs if the ranges overlap; a throwaway measurement, only its numbers kept. Item 08 deferred two questions to the same measurement: the 2 s zero-padding of short windows and the effect of 16-bit quantization.

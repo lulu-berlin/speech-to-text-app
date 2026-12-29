@@ -21,6 +21,10 @@ The branch is merged via a pull request on GitHub ([ADR 0050](../docs/decisions/
 git worktree remove workspaces/<NN-slug> && git branch -d roadmap/<NN-slug>
 ```
 
+## `recordings/` is not a worktree
+
+`workspaces/recordings/` holds the labelled recordings that `gradle evalBaseline` scores ([ADR 0072](../docs/decisions/0072-automatic-speakers-by-distance-and-speech.md)). It exists only on the machine it was made on, is never committed, and must not be removed with a worktree. Workspace agents may read it.
+
 ## Environment for workspace agents
 
 The omp sandbox sees only the directory it is launched in and its descendants. A worktree's `.git` is a pointer file (`gitdir: <repo>/.git/worktrees/<NN-slug>`), so an agent launched inside `workspaces/<NN-slug>` cannot run git. Workspace agents are therefore always launched in the repository root:

@@ -189,7 +189,7 @@ graph TD
   75[75 retire the Python oracle ✓]:::done
   76[76 RTL transcription ✓]:::done
   77[77 private test temp dirs ✓]:::done
-  83[83 diarization accuracy]
+  83[83 diarization accuracy ✓]:::done
   84[84 e2e reliability ✓]:::done
   85[85 CI wall time ✓]:::done
   86[86 mobile feasibility]
@@ -197,6 +197,8 @@ graph TD
   88[88 localization ✓]:::done
   74 --> 88
   73 --> 83
+  113[113 split segments at speaker changes]
+  83 --> 113
   81[81 dropped row command ✓]:::done
   78[78 stable release]
   49 --> 78
@@ -311,7 +313,7 @@ graph TD
 | [80 — Documentation-only pull requests skip the heavy CI jobs](../docs/specs/docs-only-ci.md)                                                                                | done          | 49, 51                      |
 | [82 — A red CI job is diagnosable from CI alone, and a check job does not fail for the network](../docs/specs/ci-diagnosability.md)                                | done          | —                           |
 | [81 — A row command clicked while another one is in flight is dropped](../docs/specs/dropped-row-command.md)                                                                  | done          | —                           |
-| [83 — Diarization accuracy: fewer wrongly merged and wrongly split speakers in automatic detection](83-diarization-accuracy.md)                                    | spec-approved | 73                          |
+| [83 — Diarization accuracy: fewer wrongly merged and wrongly split speakers in automatic detection](../docs/specs/diarization-accuracy.md)                                    | done          | 73                          |
 | [84 — e2e reliability: a Windows journey that can gate again, no wall-clock or sleep-based assertions, and a journey that tests the current UI](../docs/specs/e2e-reliability.md) | done          | —                           |
 | [85 — CI wall time: a code pull request's checks finish sooner without proving less](../docs/specs/ci-wall-time.md)                                                         | done          | 84                          |
 | [86 — Mobile feasibility: can the app run on a phone with transcription and diarization fully on the device?](86-mobile-feasibility.md)                                    | spec-approved | —                           |
@@ -340,4 +342,5 @@ graph TD
 | [110 — In app mode, a service restart leaves a page that names the way back in](110-app-mode-after-service-restart.md) | draft | 66, 87 |
 | [111 — Rebrand to `protocolulu`, rename the screens to Recordings and Transcripts, and audit the copy](111-rebrand-and-terminology.md) | draft | 66, 88, 89 |
 | [112 — Uploads over 50 MiB answer 500: the multipart part limit is not the app's cap](../docs/specs/upload-part-limit.md) | done | — |
+| [113 — Split a segment where the speaker changes](113-split-segments-at-speaker-changes.md) | draft | 83 |
 | [114 — GetMac feasibility: can the macOS CI jobs run on GetMac's Macs?](114-getmac-feasibility.md) | spec-approved | — |
