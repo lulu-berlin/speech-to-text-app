@@ -199,6 +199,7 @@ graph TD
   73 --> 83
   113[113 split segments at speaker changes]
   83 --> 113
+  113 --> 103
   81[81 dropped row command ✓]:::done
   78[78 stable release]
   49 --> 78
@@ -332,7 +333,7 @@ graph TD
 | [100 — The backend rewritten in Rust, phase 1: the crate, configuration, the database and the queue domain](100-rust-backend-phase-1-foundation.md) | spec-approved | 98, 03, 04, 18 |
 | [101 — The backend rewritten in Rust, phase 2: process control](101-rust-backend-process-control.md) | spec-approved | 100 |
 | [102 — The backend rewritten in Rust, phase 3: uploads and the audio pipeline](102-rust-backend-uploads-and-audio.md) | spec-approved | 100 |
-| [103 — The backend rewritten in Rust, phase 4: transcription](103-rust-backend-transcription.md) | spec-approved | 101, 102 |
+| [103 — The backend rewritten in Rust, phase 4: transcription](103-rust-backend-transcription.md) | spec-approved | 101, 102, 113 |
 | [104 — The backend rewritten in Rust, phase 5: diarization](104-rust-backend-diarization.md) | spec-approved | 102, 103 |
 | [105 — The backend rewritten in Rust, phase 6: the engine, pause and the event stream](105-rust-backend-engine-and-events.md) | spec-approved | 101, 103, 104 |
 | [106 — The backend rewritten in Rust, phase 7: the remaining HTTP surface and the outputs](106-rust-backend-http-and-outputs.md) | spec-approved | 105 |
@@ -342,5 +343,5 @@ graph TD
 | [110 — In app mode, a service restart leaves a page that names the way back in](110-app-mode-after-service-restart.md) | draft | 66, 87 |
 | [111 — Rebrand to `protocolulu`, rename the screens to Recordings and Transcripts, and audit the copy](111-rebrand-and-terminology.md) | draft | 66, 88, 89 |
 | [112 — Uploads over 50 MiB answer 500: the multipart part limit is not the app's cap](../docs/specs/upload-part-limit.md) | done | — |
-| [113 — Split a segment where the speaker changes](113-split-segments-at-speaker-changes.md) | draft | 83 |
+| [113 — Split a segment where the speaker changes](113-split-segments-at-speaker-changes.md) | spec-approved | 83 |
 | [114 — GetMac feasibility: can the macOS CI jobs run on GetMac's Macs?](114-getmac-feasibility.md) | spec-approved | — |

@@ -1,7 +1,7 @@
 # 103 — The backend rewritten in Rust, phase 4: transcription
 
 Status: spec-approved
-Depends on: [101](101-rust-backend-process-control.md), [102](102-rust-backend-uploads-and-audio.md)
+Depends on: [101](101-rust-backend-process-control.md), [102](102-rust-backend-uploads-and-audio.md), [113](113-split-segments-at-speaker-changes.md) (the word times and whisper-cli's flags)
 Blocks: [104](104-rust-backend-diarization.md), [105](105-rust-backend-engine-and-events.md)
 
 ## Goal
